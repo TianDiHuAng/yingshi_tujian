@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>影视图鉴 · 全网影视数据库</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0d0f14; --panel:#151922; --panel2:#1c2230; --line:#252b38;
+  --text:#e8ecf3; --muted:#8b95a8; --accent:#4d8dff; --accent2:#ff6b6b;
+  --gold:#f5c518;
+}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,"Microsoft YaHei","PingFang SC",sans-serif;overflow:hidden}
+
+/* 顶栏 */
+header{height:64px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 24px;gap:24px;position:relative;z-index:50}
+.logo{font-size:19px;font-weight:700;letter-spacing:1px;white-space:nowrap}
+.logo span{color:var(--accent)}
+.tabs{display:flex;gap:4px}
+.tab{padding:8px 18px;border-radius:8px;cursor:pointer;font-size:14px;color:var(--muted);transition:.2s;white-space:nowrap}
+.tab:hover{background:var(--panel2);color:var(--text)}
+.tab.active{background:var(--accent);color:#fff;font-weight:600}
+.searchbox{margin-left:auto;display:flex;align-items:center;gap:8px}
+.searchbox input{width:280px;padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:13px;outline:none}
+.searchbox input:focus{border-color:var(--accent)}
+.stat{font-size:12px;color:var(--muted);white-space:nowrap}
+
+/* 布局 */
+.wrap{display:flex;height:calc(100vh - 64px)}
+aside{width:250px;background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:16px;flex-shrink:0}
+aside::-webkit-scrollbar,.main::-webkit-scrollbar{width:8px}
+aside::-webkit-scrollbar-thumb,.main::-webkit-scrollbar-thumb{background:#2c3444;border-radius:4px}
+.fgroup{margin-bottom:20px}
+.ftitle{font-size:12px;color:var(--muted);margin-bottom:8px;font-weight:600;letter-spacing:.5px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{padding:5px 10px;border-radius:6px;background:var(--panel2);font-size:12px;cursor:pointer;border:1px solid transparent;transition:.15s;color:#b6c0d0}
+.chip:hover{border-color:#3a4457}
+.chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.range{display:flex;gap:8px;align-items:center}
+.range input{width:100%;padding:7px 9px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:12px;outline:none}
+.mini{font-size:11px;color:var(--muted)}
+select{width:100%;padding:8px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:12px;outline:none}
+.btn{width:100%;padding:9px;border-radius:7px;border:none;background:var(--accent);color:#fff;font-size:13px;cursor:pointer;font-weight:600;margin-top:4px}
+.btn.ghost{background:var(--panel2);color:var(--muted);margin-top:8px}
+
+/* 主区域 */
+.main{flex:1;overflow-y:auto;padding:20px 24px}
+.bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;gap:12px;flex-wrap:wrap}
+.count{font-size:13px;color:var(--muted)}
+.count b{color:var(--text);font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:18px}
+.card{cursor:pointer;transition:transform .18s;position:relative}
+.card:hover{transform:translateY(-5px)}
+.poster{width:100%;aspect-ratio:2/3;border-radius:10px;background:var(--panel2);object-fit:cover;display:block;box-shadow:0 4px 16px rgba(0,0,0,.5)}
+.noimg{width:100%;aspect-ratio:2/3;border-radius:10px;background:var(--panel2);display:flex;align-items:center;justify-content:center;color:#4a5468;font-size:12px}
+.ctitle{font-size:13px;margin-top:8px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:35px}
+.cmeta{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-top:4px}
+.score{color:var(--gold);font-weight:700}
+.badge{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.75);color:#fff;font-size:10px;padding:3px 7px;border-radius:5px;backdrop-filter:blur(4px)}
+.pager{display:flex;justify-content:center;gap:8px;margin:28px 0 40px;align-items:center}
+.pager button{padding:8px 16px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer;font-size:13px}
+.pager button:disabled{opacity:.35;cursor:default}
+.pager span{font-size:13px;color:var(--muted)}
+
+/* 详情弹层 */
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;z-index:100;overflow-y:auto;padding:40px 20px;backdrop-filter:blur(3px)}
+.mask.on{display:block}
+.sheet{max-width:1000px;margin:0 auto;background:var(--panel);border-radius:16px;overflow:hidden;border:1px solid var(--line)}
+.hero{height:260px;background-size:cover;background-position:center;position:relative}
+.hero::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,var(--panel),transparent 85%)}
+.hero-in{position:absolute;bottom:0;left:0;right:0;padding:24px 28px;display:flex;gap:20px;z-index:2}
+.hero-poster{width:120px;height:180px;border-radius:10px;object-fit:cover;box-shadow:0 8px 24px rgba(0,0,0,.6);flex-shrink:0}
+.hero-txt h1{font-size:24px;margin-bottom:6px;line-height:1.3}
+.hero-txt .sub{font-size:13px;color:var(--muted);margin-bottom:10px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tag{font-size:11px;padding:3px 9px;border-radius:20px;background:var(--panel2);color:#a8b4c8}
+.tag.gold{background:rgba(245,197,24,.15);color:var(--gold)}
+.body{padding:24px 28px 32px}
+.sec{margin-bottom:24px}
+.sec h3{font-size:14px;color:var(--accent);margin-bottom:10px;padding-left:9px;border-left:3px solid var(--accent)}
+.overview{font-size:13.5px;line-height:1.85;color:#c3ccdb}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px}
+.pcard{background:var(--panel2);border-radius:9px;padding:8px;text-align:center;cursor:pointer;transition:.15s}
+.pcard:hover{background:#232b3b}
+.pcard img,.pcard .ph{width:100%;aspect-ratio:1;border-radius:8px;object-fit:cover;background:#2a3242;margin-bottom:6px}
+.pcard .nm{font-size:12.5px;font-weight:600;margin-bottom:2px}
+.pcard .rl{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crewline{font-size:13px;line-height:1.9;color:#c3ccdb}
+.crewline b{color:var(--muted);font-weight:500;display:inline-block;width:66px}
+.crewline a{color:var(--accent);cursor:pointer;text-decoration:none}
+.seasonrow{display:flex;gap:10px;padding:9px 12px;background:var(--panel2);border-radius:7px;margin-bottom:7px;font-size:12.5px;align-items:center}
+.close{position:fixed;top:24px;right:32px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;border:none;font-size:20px;cursor:pointer;z-index:101}
+.loadmore{text-align:center;padding:20px;color:var(--muted);font-size:13px}
+.empty{text-align:center;padding:80px 20px;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">影视<span>图鉴</span></div>
+  <div class="tabs" id="tabs">
+    <div class="tab active" data-cat="">全部</div>
+    <div class="tab" data-cat="电影">电影</div>
+    <div class="tab" data-cat="电视剧">电视剧</div>
+    <div class="tab" data-cat="动漫动画">动漫动画</div>
+  </div>
+  <div class="searchbox">
+    <input id="q" placeholder="搜索片名 / 标签…" autocomplete="off">
+    <span class="stat" id="stat"></span>
+  </div>
+</header>
+
+<div class="wrap">
+  <aside>
+    <div class="fgroup">
+      <div class="ftitle">类型</div>
+      <div class="chips" id="genres"></div>
+    </div>
+    <div class="fgroup">
+      <div class="ftitle">年份</div>
+      <div class="range">
+        <input id="yFrom" type="number" placeholder="起始">
+        <span class="mini">—</span>
+        <input id="yTo" type="number" placeholder="截止">
+      </div>
+    </div>
+    <div class="fgroup">
+      <div class="ftitle">国家 / 地区</div>
+      <div class="chips" id="countries"></div>
+    </div>
+    <div class="fgroup">
+      <div class="ftitle">最低评分</div>
+      <div class="chips" id="ratings"></div>
+    </div>
+    <div class="fgroup">
+      <div class="ftitle">排序</div>
+      <select id="sort">
+        <option value="popularity">按热度</option>
+        <option value="rating">按评分</option>
+        <option value="vote_count">按评价人数</option>
+        <option value="year_desc">年份（新→旧）</option>
+        <option value="year_asc">年份（旧→新）</option>
+      </select>
+    </div>
+    <button class="btn ghost" id="reset">清空筛选</button>
+  </aside>
+
+  <div class="main" id="main">
+    <div class="bar">
+      <div class="count">共 <b id="total">0</b> 部作品</div>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="pager" id="pager"></div>
+  </div>
+</div>
+
+<div class="mask" id="mask"><button class="close" onclick="closeDetail()">×</button><div class="sheet" id="sheet"></div></div>
+<div class="mask" id="pmask"><button class="close" onclick="closePerson()">×</button><div class="sheet" id="psheet"></div></div>
+
+<script>
+const API = '';
+let state = {category:'', genre:'', country:'', minRating:'', yearFrom:'', yearTo:'', q:'', sort:'popularity', page:1, size:40};
+let filtersData = null;
+
+async function get(url){ const r = await fetch(API+url); return r.json(); }
+function esc(s){ return (s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+// 初始化
+async function boot(){
+  const st = await get('/api/stats');
+  document.getElementById('stat').textContent =
+    `${st.total} 部 · ${st.persons} 位演职人员`;
+
+  filtersData = await get('/api/filters');
+  renderFilters();
+  load();
+}
+
+function renderFilters(){
+  const g = document.getElementById('genres');
+  g.innerHTML = filtersData.genres.slice(0,26).map(x=>
+    `<div class="chip" data-g="${esc(x.name)}">${esc(x.name)} <span style="opacity:.5">${x.count}</span></div>`).join('');
+  g.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{
+    const v=c.dataset.g; state.genre = state.genre===v?'':v; state.page=1;
+    g.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on', x.dataset.g===state.genre)); load();
+  });
+
+  const co = document.getElementById('countries');
+  co.innerHTML = filtersData.countries.slice(0,14).map(x=>
+    `<div class="chip" data-c="${esc(x.name)}">${esc(x.name)}</div>`).join('');
+  co.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{
+    const v=c.dataset.c; state.country = state.country===v?'':v; state.page=1;
+    co.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on', x.dataset.c===state.country)); load();
+  });
+
+  const rt = document.getElementById('ratings');
+  [9,8,7,6].forEach(n=>{
+    const d=document.createElement('div'); d.className='chip'; d.dataset.r=n; d.textContent=n+'分以上';
+    d.onclick=()=>{ state.minRating = state.minRating==n?'':n; state.page=1;
+      rt.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on', String(x.dataset.r)===String(state.minRating))); load(); };
+    rt.appendChild(d);
+  });
+}
+
+// Tab
+document.querySelectorAll('#tabs .tab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('#tabs .tab').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active'); state.category = t.dataset.cat; state.page=1; load();
+});
+document.getElementById('yFrom').onchange=e=>{state.yearFrom=e.target.value;state.page=1;load()};
+document.getElementById('yTo').onchange=e=>{state.yearTo=e.target.value;state.page=1;load()};
+document.getElementById('sort').onchange=e=>{state.sort=e.target.value;state.page=1;load()};
+let qt=null;
+document.getElementById('q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{state.q=e.target.value.trim();state.page=1;load()},350)};
+document.getElementById('reset').onclick=()=>{
+  state={category:'',genre:'',country:'',minRating:'',yearFrom:'',yearTo:'',q:'',sort:'popularity',page:1,size:40};
+  document.getElementById('yFrom').value='';document.getElementById('yTo').value='';
+  document.getElementById('sort').value='popularity';document.getElementById('q').value='';
+  document.querySelectorAll('.chip.on').forEach(x=>x.classList.remove('on'));
+  document.querySelectorAll('#tabs .tab').forEach((x,i)=>x.classList.toggle('active',i===0));
+  load();
+};
+
+async function load(){
+  const p=new URLSearchParams();
+  p.set('page',state.page); p.set('size',state.size); p.set('sort',state.sort);
+  if(state.category)p.set('category',state.category);
+  if(state.genre)p.set('genre',state.genre);
+  if(state.country)p.set('country',state.country);
+  if(state.minRating)p.set('min_rating',state.minRating);
+  if(state.yearFrom)p.set('year_from',state.yearFrom);
+  if(state.yearTo)p.set('year_to',state.yearTo);
+  if(state.q)p.set('q',state.q);
+  const d = await get('/api/titles?'+p.toString());
+  document.getElementById('total').textContent = d.total;
+  const grid=document.getElementById('grid');
+  if(!d.items.length){ grid.innerHTML='<div class="empty">没有符合条件的作品</div>'; }
+  else grid.innerHTML = d.items.map(cardHTML).join('');
+  grid.querySelectorAll('.card').forEach(c=>c.onclick=()=>openDetail(c.dataset.id));
+  renderPager(d);
+  document.getElementById('main').scrollTop=0;
+}
+
+function cardHTML(t){
+  const pic = t.poster ? `<img class="poster" src="${t.poster}" loading="lazy" alt="">`
+                       : `<div class="noimg">暂无封面</div>`;
+  const ep = t.category==='电视剧'&&t.episode_count ? ` · ${t.episode_count}集` : '';
+  return `<div class="card" data-id="${t.id}">
+    ${t.category?`<div class="badge">${esc(t.category)}</div>`:''}
+    ${pic}
+    <div class="ctitle" title="${esc(t.title)}">${esc(t.title)}</div>
+    <div class="cmeta">
+      <span class="score">${t.vote_average?t.vote_average.toFixed(1):'—'}</span>
+      <span>${t.year||''}${ep}</span>
+    </div>
+  </div>`;
+}
+
+function renderPager(d){
+  const el=document.getElementById('pager');
+  if(d.pages<=1){el.innerHTML='';return}
+  el.innerHTML=`<button ${d.page<=1?'disabled':''} onclick="goPage(${d.page-1})">上一页</button>
+    <span>${d.page} / ${d.pages}</span>
+    <button ${d.page>=d.pages?'disabled':''} onclick="goPage(${d.page+1})">下一页</button>`;
+}
+function goPage(n){ state.page=n; load(); }
+
+async function openDetail(id){
+  const d = await get('/api/title/'+id);
+  const directors = d.crew.filter(x=>x.role_type==='director');
+  const writers   = d.crew.filter(x=>x.role_type==='writer');
+  const authors   = d.crew.filter(x=>x.role_type==='author');
+  const voiceActors = d.cast.filter(x=>x.role_type==='voice_actor');
+  const actors    = d.cast.filter(x=>x.role_type==='actor');
+
+  const personLine = (arr)=> arr.length ? arr.map(x=>`<a onclick="openPerson(${x.person_id})">${esc(x.name)}</a>`).join(' / ') : '—';
+
+  const peopleGrid = (arr)=> arr.map(x=>`
+    <div class="pcard" onclick="openPerson(${x.person_id})">
+      ${x.profile?`<img src="${x.profile}" loading="lazy">`:'<div class="ph"></div>'}
+      <div class="nm">${esc(x.name)}</div>
+      <div class="rl">${esc(x.character||'')}</div>
+    </div>`).join('');
+
+  document.getElementById('sheet').innerHTML = `
+    <div class="hero" style="background-image:url('${d.backdrop||d.poster||''}')">
+      <div class="hero-in">
+        ${d.poster?`<img class="hero-poster" src="${d.poster}">`:''}
+        <div class="hero-txt">
+          <h1>${esc(d.title)}</h1>
+          <div class="sub">${esc(d.original_title||'')} ${d.year?' · '+d.year:''} ${d.country_name?' · '+esc(d.country_name):''} ${d.runtime?' · '+d.runtime+'分钟':''}
+          ${d.season_count?' · '+d.season_count+'季':''} ${d.episode_count?' · '+d.episode_count+'集':''}</div>
+          <div class="tags">
+            ${d.vote_average?`<span class="tag gold">★ ${d.vote_average.toFixed(1)} (${d.vote_count||0}人)</span>`:''}
+            ${d.genres.map(g=>`<span class="tag">${esc(g)}</span>`).join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="body">
+      ${d.tagline?`<div class="sec"><div style="font-style:italic;color:#8b95a8;font-size:13px">“${esc(d.tagline)}”</div></div>`:''}
+      <div class="sec"><h3>剧情简介</h3><div class="overview">${esc(d.overview||d.overview_en||'暂无简介')}</div></div>
+      <div class="sec"><h3>主创团队</h3>
+        <div class="crewline">
+          ${directors.length?`<div><b>导演</b>${personLine(directors)}</div>`:''}
+          ${writers.length?`<div><b>编剧</b>${personLine(writers)}</div>`:''}
+          ${authors.length?`<div><b>原著</b>${personLine(authors)}</div>`:''}
+          ${d.homepage?`<div><b>官网</b><a href="${esc(d.homepage)}" target="_blank">${esc(d.homepage)}</a></div>`:''}
+        </div>
+      </div>
+      ${actors.length?`<div class="sec"><h3>主要演员</h3><div class="people">${peopleGrid(actors)}</div></div>`:''}
+      ${voiceActors.length?`<div class="sec"><h3>配音 / 声优</h3><div class="people">${peopleGrid(voiceActors)}</div></div>`:''}
+      ${d.seasons.length?`<div class="sec"><h3>分季信息</h3>${d.seasons.map(s=>
+        `<div class="seasonrow"><b>第${s.season_number}季</b><span style="color:#8b95a8">${esc(s.name||'')}</span><span style="margin-left:auto;color:#8b95a8">${s.air_date||''} · ${s.episode_count||0}集</span></div>`).join('')}</div>`:''}
+      ${d.keywords.length?`<div class="sec"><h3>关键词</h3><div class="tags">${d.keywords.map(k=>`<span class="tag">${esc(k)}</span>`).join('')}</div></div>`:''}
+    </div>`;
+  document.getElementById('mask').classList.add('on');
+}
+function closeDetail(){document.getElementById('mask').classList.remove('on')}
+function closePerson(){document.getElementById('pmask').classList.remove('on')}
+
+async function openPerson(pid){
+  const d = await get('/api/person/'+pid);
+  const roleCN = {actor:'演员',voice_actor:'配音/声优',director:'导演',writer:'编剧',author:'原著',producer:'制片'};
+  const stats = Object.entries(d.stats).map(([k,v])=>`${roleCN[k]||k} ${v}`).join(' · ');
+  document.getElementById('psheet').innerHTML = `
+    <div class="body">
+      <div style="display:flex;gap:20px;margin-bottom:24px;align-items:center">
+        ${d.profile?`<img src="${d.profile}" style="width:110px;height:110px;border-radius:50%;object-fit:cover">`:'<div style="width:110px;height:110px;border-radius:50%;background:#2a3242"></div>'}
+        <div>
+          <h1 style="font-size:22px;margin-bottom:6px">${esc(d.name)}</h1>
+          <div style="font-size:13px;color:#8b95a8">${d.gender===1?'女':d.gender===2?'男':'—'} · ${stats}</div>
+        </div>
+      </div>
+      <div class="sec"><h3>参演作品（${d.works.length}）</h3>
+        <div class="people">
+          ${d.works.map(w=>`<div class="pcard" onclick="closePerson();openDetail(${w.id})">
+            ${w.poster?`<img src="${w.poster}" loading="lazy">`:'<div class="ph"></div>'}
+            <div class="nm">${esc(w.title)}</div>
+            <div class="rl">${w.year||''} ${esc(roleCN[w.role_type]||'')}</div>
+          </div>`).join('')}
+        </div>
+      </div>
+    </div>`;
+  document.getElementById('pmask').classList.add('on');
+}
+
+document.getElementById('mask').onclick=e=>{if(e.target.id==='mask')closeDetail()};
+document.getElementById('pmask').onclick=e=>{if(e.target.id==='pmask')closePerson()};
+document.onkeydown=e=>{if(e.key==='Escape'){closeDetail();closePerson()}};
+
+boot();
+</script>
+</body>
+</html>

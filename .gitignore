@@ -1,0 +1,58 @@
+# ===== 数据与日志（约 30GB，绝不入库）=====
+data/
+logs/
+
+# ===== 数据库文件（含 WAL / SHM 附属文件）=====
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# ===== 数据源原始转储 =====
+*.jsonl
+*.csv.gz
+*.tsv.gz
+
+# ===== 运行期临时文件 =====
+temp_zh.*
+*.log
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ===== 虚拟环境 =====
+.venv/
+venv/
+env/
+ENV/
+
+# ===== 编辑器与 IDE =====
+.idea/
+.vscode/
+*.swp
+*.swo
+*.sublime-project
+*.sublime-workspace
+
+# ===== 操作系统 =====
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== 备份文件 =====
+*.bak
+*.bak[0-9]*
+*.orig
+
+# ===== local secrets =====
+src/config.py
