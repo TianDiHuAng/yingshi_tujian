@@ -1,0 +1,47 @@
+# ===== 版本控制与本地环境 =====
+.git
+.gitignore
+.gitattributes
+.github
+
+# ===== 数据集与日志（data 目录实测约 36GB，绝不入镜像）=====
+data
+logs
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.jsonl
+*.csv
+*.csv.gz
+*.tsv.gz
+
+# ===== 本地配置与密钥（用 config.example.py 模板生成）=====
+src/config.py
+.env
+*.env
+
+# ===== Python 产物 =====
+__pycache__
+*.py[cod]
+*.egg-info
+.venv
+venv
+env
+.pytest_cache
+.mypy_cache
+.ruff_cache
+
+# ===== 备份与临时 =====
+*.bak
+*.bak[0-9]*
+*.orig
+temp_zh.*
+temp
+docs/*.tmp
+
+# ===== 其他（仅保留运行所需，文档/编排文件不进上下文）=====
+docker-compose.yml
+README.md
+docs

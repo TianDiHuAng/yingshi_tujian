@@ -115,6 +115,36 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px}
 .ep .no{color:var(--sub);min-width:52px}
 .loadmore{text-align:center;padding:28px;color:var(--sub);font-size:13px}
 .empty{text-align:center;padding:80px 20px;color:var(--sub)}
+/* ---------- person search / person page ---------- */
+.search input{padding-right:104px}
+.modes{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:flex;gap:4px}
+.mode{padding:4px 10px;border-radius:7px;border:1px solid var(--line);background:var(--bg2);
+  color:var(--sub);font-size:12px}
+.mode.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px}
+.pcardx{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:14px 10px 12px;
+  text-align:center;cursor:pointer;transition:.18s}
+.pcardx:hover{transform:translateY(-3px);border-color:#39445c;box-shadow:0 10px 26px rgba(0,0,0,.45)}
+.pimgx{width:86px;height:86px;margin:0 auto;border-radius:50%;overflow:hidden;background:#1a1f2b;
+  border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:#3c465c;font-size:26px;font-weight:700}
+.pimgx img{width:100%;height:100%;object-fit:cover;display:block}
+.pname{font-size:13.5px;font-weight:600;margin-top:9px;line-height:1.35}
+.pmeta{font-size:11.5px;color:var(--sub);margin-top:4px}
+.pcard{cursor:pointer}
+#pmask{z-index:100}
+#pdrawer{z-index:110}
+.phead{display:flex;gap:16px;align-items:flex-start;margin-top:16px}
+.pavatar{width:118px;height:118px;border-radius:14px;object-fit:cover;background:#1a1f2b;border:1px solid var(--line);flex:0 0 118px}
+.pavatar.phav{display:flex;align-items:center;justify-content:center;font-size:40px;color:#8b95a8;font-weight:600}
+.pinfo{font-size:13px;color:#c6cedd;line-height:1.9}
+.pinfo b{color:var(--sub);font-weight:500;margin-right:6px}
+.wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:12px}
+.wcard{cursor:pointer}
+.wposter{position:relative;aspect-ratio:2/3;border-radius:9px;overflow:hidden;background:linear-gradient(160deg,#1a1f2b,#12151d);border:1px solid var(--line)}
+.wposter img{width:100%;height:100%;object-fit:cover;display:block}
+.wposter .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#3c465c;font-size:26px;font-weight:700}
+.wname{font-size:12.5px;margin-top:6px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.wmeta{font-size:11px;color:var(--sub);margin-top:2px}
 @media(max-width:900px){aside{display:none}.wrap{padding:14px}}
 </style>
 </head>
@@ -123,7 +153,7 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px}
 <header>
   <div class="bar">
     <div class="logo">全网影视<span>图鉴</span></div>
-    <div class="search"><input id="q" placeholder="搜索片名 / 原名 / 别名（支持中文）"></div>
+    <div class="search"><input id="q" placeholder="搜索片名 / 原名 / 别名 / 拼音首字母（如 gtjr）"><div class="modes"><button class="mode on" data-m="title">作品</button><button class="mode" data-m="person">人物</button></div></div>
     <div class="statline" id="statline"></div>
   </div>
 </header>
@@ -154,6 +184,10 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px}
       <select id="f-genre"><option value="">全部</option></select>
     </div>
     <div class="fgroup">
+      <h4>标签<span id="tags-mode" class="chip on" data-mode="any" style="float:right;padding:1px 8px;font-size:11px">任一</span></h4>
+      <div class="chips" id="f-tags" style="max-height:156px;overflow-y:auto"></div>
+    </div>
+    <div class="fgroup">
       <h4>最低评分</h4>
       <div class="row2" style="margin-bottom:8px">
         <input type="number" id="min-imdb" placeholder="IMDb" step="0.1" min="0" max="10">
@@ -170,26 +204,42 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px}
   </aside>
 
   <main>
-    <div class="tabs" id="tabs">
-      <button class="tab on" data-sort="hot">热度</button>
-      <button class="tab" data-sort="imdb">IMDb 评分</button>
-      <button class="tab" data-sort="douban">豆瓣评分</button>
-      <button class="tab" data-sort="bgm">Bangumi</button>
-      <button class="tab" data-sort="votes">评分人数</button>
-      <button class="tab" data-sort="year">最新上映</button>
-      <div class="resultcount" id="rc"></div>
+    <div id="pane-title">
+      <div class="tabs" id="tabs">
+        <button class="tab on" data-sort="hot">热度</button>
+        <button class="tab" data-sort="imdb">IMDb 评分</button>
+        <button class="tab" data-sort="douban">豆瓣评分</button>
+        <button class="tab" data-sort="bgm">Bangumi</button>
+        <button class="tab" data-sort="votes">评分人数</button>
+        <button class="tab" data-sort="year">最新上映</button>
+        <button class="tab" id="order-btn" data-order="desc" title="切换升降序">降序 ↓</button>
+        <div class="resultcount" id="rc"></div>
+      </div>
+      <div class="grid" id="grid"></div>
+      <div class="loadmore" id="more"></div>
     </div>
-    <div class="grid" id="grid"></div>
-    <div class="loadmore" id="more"></div>
+    <div id="pane-person" style="display:none">
+      <div class="tabs" id="ptabs">
+        <button class="tab on" data-psort="works">作品数</button>
+        <button class="tab" data-psort="popularity">热度</button>
+        <button class="tab" data-psort="name">姓名</button>
+        <div class="resultcount" id="prc"></div>
+      </div>
+      <div class="pgrid" id="pgrid"></div>
+      <div class="loadmore" id="pmore"></div>
+    </div>
   </main>
 </div>
 
 <div class="mask" id="mask"></div>
 <div class="drawer" id="drawer"></div>
+<div class="mask" id="pmask"></div>
+<div class="drawer" id="pdrawer"></div>
 
 <script>
-const S = { page:1, size:36, sort:'hot', q:'', category:'', media_type:'', country:'', genre:'',
+const S = { page:1, size:36, sort:'hot', order:'desc', q:'', category:'', media_type:'', country:'', genre:'',
             year_from:'', year_to:'', min_imdb:'', min_douban:'', min_bgm:'', has_poster:false,
+            tags:'', tags_mode:'any',
             loading:false, done:false, total:0 };
 
 const $ = s => document.querySelector(s);
@@ -226,13 +276,74 @@ async function boot(){
   if(f.years.min) $('#yfrom').placeholder = f.years.min;
   if(f.years.max) $('#yto').placeholder = f.years.max;
 
+  try{
+    const tg = await api('/api/tags?limit=60');
+    $('#f-tags').innerHTML = (tg.tags||[]).map(t=>
+      `<button class="chip" data-tag="${esc(t.tag)}">${esc(t.tag)} ${fmtNum(t.cnt)}</button>`).join('')
+      || `<span class="muted">暂无标签数据</span>`;
+  }catch(e){ $('#f-tags').innerHTML = `<span class="muted">标签加载失败</span>`; }
+
+  restore();
   bind();
   load(true);
 }
 
+/* 依据 S 回填 chips / 下拉 / 输入框（支持分享 URL 还原筛选） */
+function syncChips(sel, val, key){
+  const k = key || 'v';
+  let hit = false;
+  [...$(sel).children].forEach(x=>{
+    const on = ((k==='v' ? x.dataset.v : x.dataset.sort) || '') === (val || '');
+    x.classList.toggle('on', on);
+    if(on) hit = true;
+  });
+  if(!hit && $(sel).firstElementChild) $(sel).firstElementChild.classList.add('on');
+}
+function syncTags(){
+  const want = (S.tags||'').split(',').map(s=>s.trim()).filter(Boolean);
+  [...$('#f-tags').children].forEach(x=>x.classList.toggle('on', want.includes(x.dataset.tag)));
+  const mb = $('#tags-mode');
+  mb.dataset.mode = S.tags_mode || 'any';
+  mb.textContent = (S.tags_mode==='all') ? '全部满足' : '任一';
+}
+function syncOrder(){
+  const b = $('#order-btn');
+  b.dataset.order = S.order || 'desc';
+  b.textContent = (S.order==='asc') ? '升序 ↑' : '降序 ↓';
+}
+function restore(){
+  const u = new URLSearchParams(location.search);
+  ['q','category','media_type','country','genre','year_from','year_to',
+   'min_imdb','min_douban','min_bgm','tags','tags_mode','sort','order']
+    .forEach(k=>{ const v = u.get(k); if(v!==null && v!=='') S[k] = v; });
+  if(u.get('has_poster')==='true') S.has_poster = true;
+  const map = {'#yfrom':'year_from','#yto':'year_to','#min-imdb':'min_imdb','#min-douban':'min_douban','#min-bgm':'min_bgm'};
+  $('#q').value = S.q || '';
+  Object.keys(map).forEach(s=>{ $(s).value = S[map[s]] || ''; });
+  $('#f-country').value = S.country || '';
+  $('#f-genre').value = S.genre || '';
+  $('#only-poster').checked = !!S.has_poster;
+  syncChips('#f-cat', S.category);
+  syncChips('#f-type', S.media_type);
+  syncChips('#tabs', S.sort, 'sort');
+  syncTags(); syncOrder();
+}
+/* 把当前筛选写回地址栏，便于分享 / 刷新还原 */
+function urlSync(){
+  const q = qs0();
+  history.replaceState(null, '', q ? ('?' + q) : location.pathname);
+}
+
 function bind(){
-  $('#q').addEventListener('keydown', e=>{ if(e.key==='Enter'){ S.q = e.target.value.trim(); load(true);} });
-  let tm; $('#q').addEventListener('input', e=>{ clearTimeout(tm); tm=setTimeout(()=>{ S.q=e.target.value.trim(); load(true); }, 420); });
+  $('#q').addEventListener('keydown', e=>{ if(e.key==='Enter'){ doSearch(e.target.value.trim()); } });
+  let tm; $('#q').addEventListener('input', e=>{ clearTimeout(tm); tm=setTimeout(()=>{ doSearch(e.target.value.trim()); }, 420); });
+  document.querySelectorAll('.mode').forEach(b=>b.addEventListener('click', ()=>setMode(b.dataset.m)));
+  $('#pmask').addEventListener('click', closePerson);
+  $('#ptabs').addEventListener('click', e=>{
+    const b = e.target.closest('.tab'); if(!b) return;
+    [...$('#ptabs').children].forEach(x=>x.classList.remove('on')); b.classList.add('on');
+    P.sort = b.dataset.psort; loadPersons(true);
+  });
 
   $('#f-cat').addEventListener('click', e=>{
     const b = e.target.closest('.chip'); if(!b) return;
@@ -246,8 +357,27 @@ function bind(){
   });
   $('#tabs').addEventListener('click', e=>{
     const b = e.target.closest('.tab'); if(!b) return;
-    [...$('#tabs').children].forEach(x=>x.classList.remove('on')); b.classList.add('on');
+    if(b.id === 'order-btn'){
+      S.order = (S.order === 'desc') ? 'asc' : 'desc'; syncOrder(); load(true); return;
+    }
+    if(!b.dataset.sort) return;
+    [...$('#tabs').children].forEach(x=>{ if(x.dataset.sort) x.classList.remove('on'); });
+    b.classList.add('on');
     S.sort = b.dataset.sort; load(true);
+  });
+  $('#f-tags').addEventListener('click', e=>{
+    const b = e.target.closest('.chip'); if(!b || !b.dataset.tag) return;
+    const cur = (S.tags||'').split(',').map(s=>s.trim()).filter(Boolean);
+    const i = cur.indexOf(b.dataset.tag);
+    if(i >= 0) cur.splice(i,1); else cur.push(b.dataset.tag);
+    S.tags = cur.join(',');
+    b.classList.toggle('on', i < 0);
+    load(true);
+  });
+  $('#tags-mode').addEventListener('click', ()=>{
+    S.tags_mode = (S.tags_mode === 'all') ? 'any' : 'all';
+    syncTags();
+    if(S.tags) load(true);
   });
   const apply = ()=>{ S.country=$('#f-country').value; S.genre=$('#f-genre').value;
     S.year_from=$('#yfrom').value; S.year_to=$('#yto').value;
@@ -257,9 +387,12 @@ function bind(){
     .forEach(s=>$(s).addEventListener('change', apply));
   $('#reset').addEventListener('click', ()=>{
     Object.assign(S,{q:'',category:'',media_type:'',country:'',genre:'',year_from:'',year_to:'',
-      min_imdb:'',min_douban:'',min_bgm:'',has_poster:false,sort:'hot'});
+      min_imdb:'',min_douban:'',min_bgm:'',has_poster:false,sort:'hot',order:'desc',
+      tags:'',tags_mode:'any'});
     $('#q').value=''; ['#yfrom','#yto','#min-imdb','#min-douban','#min-bgm'].forEach(s=>$(s).value='');
     $('#f-country').value=''; $('#f-genre').value=''; $('#only-poster').checked=false;
+    [...$('#f-tags').children].forEach(x=>x.classList.remove('on'));
+    syncTags(); syncOrder();
     [...$('#f-cat').children].forEach((x,i)=>x.classList.toggle('on', i===0));
     [...$('#f-type').children].forEach((x,i)=>x.classList.toggle('on', i===0));
     [...$('#tabs').children].forEach((x,i)=>x.classList.toggle('on', i===0));
@@ -267,24 +400,35 @@ function bind(){
   });
   $('#mask').addEventListener('click', closeDrawer);
   window.addEventListener('scroll', ()=>{
+    if(MODE==='person'){
+      if(P.loading || P.done || !P.q) return;
+      if(window.innerHeight + window.scrollY > document.body.offsetHeight - 700) loadPersons(false);
+      return;
+    }
     if(S.loading || S.done) return;
     if(window.innerHeight + window.scrollY > document.body.offsetHeight - 900) load(false);
   });
 }
 
-function qs(){
+function qs0(){
   const p = new URLSearchParams();
-  p.set('page', S.page); p.set('size', S.size); p.set('sort', S.sort);
-  ['q','category','media_type','country','genre','year_from','year_to','min_imdb','min_douban','min_bgm']
+  p.set('sort', S.sort || 'hot'); p.set('order', S.order || 'desc');
+  ['q','category','media_type','country','genre','year_from','year_to','min_imdb','min_douban','min_bgm','tags']
     .forEach(k=>{ if(S[k]) p.set(k, S[k]); });
+  if(S.tags && S.tags_mode) p.set('tags_mode', S.tags_mode);
   if(S.has_poster) p.set('has_poster','true');
+  return p.toString();
+}
+function qs(){
+  const p = new URLSearchParams(qs0());
+  p.set('page', S.page); p.set('size', S.size);
   return p.toString();
 }
 
 async function load(reset){
   if(S.loading) return;
   S.loading = true;
-  if(reset){ S.page = 1; S.done = false; $('#grid').innerHTML=''; $('#more').textContent='加载中…'; }
+  if(reset){ S.page = 1; S.done = false; $('#grid').innerHTML=''; $('#more').textContent='加载中…'; urlSync(); }
   try{
     const r = await api('/api/titles?' + qs());
     S.total = r.total;
@@ -310,7 +454,7 @@ function card(t){
   const srcs = (t.sources||'').split(',').filter(Boolean).slice(0,4);
   return `<div class="card" data-id="${t.id}">
     <div class="poster">
-      ${t.poster ? `<img loading="lazy" src="${t.poster}" alt="">` : `<div class="ph">${esc((name||'?').slice(0,1))}</div>`}
+      ${t.poster ? `<img referrerpolicy="no-referrer" loading="lazy" src="${t.poster}" alt="">` : `<div class="ph">${esc((name||'?').slice(0,1))}</div>`}
       ${badges.join('')}
     </div>
     <div class="cbody">
@@ -326,6 +470,12 @@ function card(t){
 }
 
 document.addEventListener('click', e=>{
+  const wc = e.target.closest('#pdrawer .wcard');
+  if(wc){ closePerson(); openDrawer(wc.dataset.id); return; }
+  const pcard = e.target.closest('.pcard');
+  if(pcard && pcard.dataset.pid){ openPerson(pcard.dataset.pid); return; }
+  const pc = e.target.closest('.pcardx');
+  if(pc){ openPerson(pc.dataset.pid); return; }
   const c = e.target.closest('.card');
   if(c) openDrawer(c.dataset.id);
 });
@@ -367,10 +517,10 @@ async function openDrawer(id){
       ${t.overview?`<div class="sec"><h3>简介</h3><div class="ov">${esc(t.overview)}</div></div>`:
         (t.tagline?`<div class="sec"><h3>简介</h3><div class="ov">${esc(t.tagline)}</div></div>`:'')}
       ${(t.cast||[]).length?`<div class="sec"><h3>演职员</h3><div class="cast">${
-        t.cast.map(p=>`<div class="pcard">
-          ${p.profile?`<img class="pimg" loading="lazy" src="${p.profile}">`:`<div class="pimg" style="display:flex;align-items:center;justify-content:center;color:#3c465c">${esc((p.name||'?')[0])}</div>`}
+        t.cast.map(p=>`<div class="pcard" data-pid="${p.person_id||''}" title="查看人物">
+          ${p.profile?`<img referrerpolicy="no-referrer" class="pimg" loading="lazy" src="${p.profile}">`:`<div class="pimg" style="display:flex;align-items:center;justify-content:center;color:#3c465c">${esc((p.name||'?')[0])}</div>`}
           <div class="pn">${esc(p.name)}</div>
-          <div class="pr">${esc(p.role||p.character||'')}</div>
+          <div class="pr">${esc(p.role_cn||p.role||p.character||'')}</div>
         </div>`).join('')}</div></div>`:''}
       ${(t.seasons||[]).length?`<div class="sec"><h3>季</h3><div class="tags">${
         t.seasons.map(s=>`<span class="tag">第 ${s.season_number} 季 ${s.episode_count?s.episode_count+' 集':''}</span>`).join('')}</div></div>`:''}
@@ -416,7 +566,109 @@ function rscore(k,v,n,color){
   return `<div class="rscore"><div class="k">${k}</div><div class="v" style="color:${color}">${v}</div><div class="n">${n}</div></div>`;
 }
 function closeDrawer(){ $('#mask').classList.remove('on'); $('#drawer').classList.remove('on'); }
-document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeDrawer(); });
+
+/* ---------- person search / detail ---------- */
+let MODE = 'title';
+const P = { page:1, size:24, sort:'works', q:'', loading:false, done:false, total:0 };
+const DEPT = {'acting':'演员','directing':'导演','writing':'编剧','production':'制片',
+  'sound':'音效','camera':'摄影','art':'美术','editing':'剪辑','crew':'其他','visual effects':'特效'};
+function deptCN(d){ return d ? (DEPT[String(d).toLowerCase()] || d) : ''; }
+
+function doSearch(v){
+  if(MODE==='person'){ P.q = v; loadPersons(true); }
+  else { S.q = v; load(true); }
+}
+function setMode(m){
+  if(m===MODE) return;
+  MODE = m;
+  document.querySelectorAll('.mode').forEach(b=>b.classList.toggle('on', b.dataset.m===m));
+  $('#pane-title').style.display = (m==='title') ? '' : 'none';
+  $('#pane-person').style.display = (m==='person') ? '' : 'none';
+  const kw = $('#q').value.trim();
+  if(m==='person'){ P.q = kw; loadPersons(true); }
+  else { S.q = kw; load(true); }
+}
+function pqs(){
+  const p = new URLSearchParams();
+  p.set('q', P.q); p.set('page', P.page); p.set('size', P.size); p.set('sort', P.sort);
+  return p.toString();
+}
+async function loadPersons(reset){
+  if(P.loading) return;
+  if(!P.q){
+    $('#pgrid').innerHTML = '<div class="empty">输入人物姓名后开始搜索（支持中文名 / 英文名）</div>';
+    $('#prc').textContent = ''; $('#pmore').textContent = '';
+    return;
+  }
+  P.loading = true;
+  if(reset){ P.page = 1; P.done = false; $('#pgrid').innerHTML=''; $('#pmore').textContent='加载中…'; }
+  try{
+    const r = await api('/api/persons?' + pqs());
+    P.total = r.total;
+    $('#prc').textContent = `${fmtNum(r.total)} 位人物`;
+    if(reset && !r.items.length){
+      $('#pgrid').innerHTML = '<div class="empty">没有匹配的人物</div>';
+    }
+    $('#pgrid').insertAdjacentHTML('beforeend', r.items.map(personCard).join(''));
+    if(r.items.length) P.page++;
+    P.done = r.items.length < P.size;
+    $('#pmore').textContent = P.done ? (P.total ? '已到底部' : '') : '向下滚动加载更多';
+  }catch(e){
+    $('#pmore').textContent = '加载失败：' + e.message;
+  }
+  P.loading = false;
+}
+function personCard(p){
+  return `<div class="pcardx" data-pid="${p.id}">
+    <div class="pimgx">${p.profile?`<img referrerpolicy="no-referrer" loading="lazy" src="${p.profile}" alt="">`:`${esc((p.name||'?').slice(0,1))}`}</div>
+    <div class="pname">${esc(p.name)}</div>
+    <div class="pmeta">${esc([deptCN(p.department), p.works?p.works+' 部':''].filter(Boolean).join(' · '))}</div>
+  </div>`;
+}
+async function openPerson(pid){
+  $('#pmask').classList.add('on'); $('#pdrawer').classList.add('on');
+  $('#pdrawer').scrollTop = 0;
+  $('#pdrawer').innerHTML = '<div style="padding:40px;color:#8b95a8">加载中…</div>';
+  let p;
+  try{ p = await api('/api/person/' + pid + '?limit=160'); }
+  catch(e){ p = null; }
+  if(!p || p.detail){
+    $('#pdrawer').innerHTML = '<div style="padding:40px;color:#f87171">人物信息加载失败</div>';
+    return;
+  }
+  const shows = (p.works||[]).map(w=>{
+    const nm = w.title_zh_s || w.title_zh || w.title || w.original_title || '未知';
+    const role = (w.roles||[]).join(' / ');
+    return `<div class="wcard" data-id="${w.id}">
+      <div class="wposter">${w.poster?`<img referrerpolicy="no-referrer" loading="lazy" src="${w.poster}" alt="">`:`<div class="ph">${esc((nm||'?').slice(0,1))}</div>`}</div>
+      <div class="wname">${esc(nm)}</div>
+      <div class="wmeta">${esc([w.year, role].filter(Boolean).join(' · '))}</div>
+    </div>`;
+  }).join('');
+  const info = [
+    ['部门', deptCN(p.department)], ['生日', p.birthday], ['出生地', p.place_of_birth],
+    ['英文名', p.name_en], ['作品数', (p.work_count||0) + ' 部']
+  ].filter(x=>x[1]).map(x=>`<div><b>${x[0]}</b>${esc(x[1])}</div>`).join('');
+  $('#pdrawer').innerHTML = `
+    <div class="dhero" style="min-height:84px">
+      <button class="close" onclick="closePerson()">×</button>
+      <div>
+        <div class="dtitle">${esc(p.name)}</div>
+        <div class="dsub">${esc([p.name_en, deptCN(p.department)].filter(Boolean).join(' · '))}</div>
+      </div>
+    </div>
+    <div class="dbody">
+      <div class="phead">
+        ${p.profile?`<img referrerpolicy="no-referrer" class="pavatar" src="${p.profile}" alt="">`:`<div class="pavatar phav">${esc((p.name||'?').slice(0,1))}</div>`}
+        <div class="pinfo">${info}</div>
+      </div>
+      ${p.bio?`<div class="sec"><h3>简介</h3><div class="ov">${esc(p.bio).slice(0,1200)}</div></div>`:''}
+      <div class="sec"><h3>代表作品 <span style="color:#8b95a8;font-weight:400;font-size:12px">${p.work_count||0} 部</span></h3>
+        <div class="wgrid">${shows || '<div style="color:#8b95a8;font-size:13px">暂无作品记录</div>'}</div></div>
+    </div>`;
+}
+function closePerson(){ $('#pmask').classList.remove('on'); $('#pdrawer').classList.remove('on'); }
+document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ closePerson(); closeDrawer(); } });
 
 boot();
 </script>

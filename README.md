@@ -1,3 +1,14 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: 85619cd5995234b3d1364a6e82d89574_e7fb213de41a11f19be552540024e231
+    ReservedCode1: 1Y7aao+kcfTpf67dW7hbdFIZ1Wigso7Pnpnsjxq6TfqwiyG9f81S6YvB88bC7gvb0lWqScC0fjxY2SXSCTvHNyBxLte1ki4DcCCekMYwtoAg9E/z45eGhVSeRBib/KafcRQrrR6KW3yRImZdWR2gr8zVmEOOZ4It4t170S+uwMr/bSwETZUC92lXl9w=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: 85619cd5995234b3d1364a6e82d89574_e7fb213de41a11f19be552540024e231
+    ReservedCode2: 1Y7aao+kcfTpf67dW7hbdFIZ1Wigso7Pnpnsjxq6TfqwiyG9f81S6YvB88bC7gvb0lWqScC0fjxY2SXSCTvHNyBxLte1ki4DcCCekMYwtoAg9E/z45eGhVSeRBib/KafcRQrrR6KW3yRImZdWR2gr8zVmEOOZ4It4t170S+uwMr/bSwETZUC92lXl9w=
+---
+
 # 影视图鉴 · 全网影视动漫检索图鉴
 
 把 **TMDB、IMDb、豆瓣、Bangumi、AniList、TVmaze** 六个数据源的作品、人物、演职员、分集与评分，融合进一个本地 SQLite 库，再用只读的 FastAPI 服务和单页前端做**中文优先**的秒级检索。
@@ -45,9 +56,9 @@
 | `credits` | **1538 万** | 演职员关系：演员 / 配音 / 导演 / 编剧 / 原著 / 制片，含角色名与排序 |
 | `title_episodes` | **785 万** | 分集表：季号、集号、单集名、播出日期、时长、评分、剧照、简介 |
 | `title_ratings` | **63 万** | 多源评分明细：来源、分数、原始分、分值刻度、评分人数、排名、来源链接 |
-| `data/media.db` | 约 **5.6 GB** | 上述全部结构化数据的 SQLite 主库（WAL 模式） |
+| `data/media.db` | 约 **5.7 GB** | 上述全部结构化数据的 SQLite 主库（WAL 模式） |
 | `data/*.jsonl` | 约 **21 GB** | IMDb 官方数据集与豆瓣、中文别名的原始转储，用于重建与回溯 |
-| `data/` 合计 | 约 **27 GB** | 数量级约 30 GB，**全部不入库**（见 `.gitignore`） |
+| `data/` 合计 | 约 **36 GB** | 实测 36.4 GB（含 media.db 5.7 GB + WAL 1.5 GB + 采集 jsonl），**全部不入库**（见 `.gitignore`） |
 
 > 数据不入 Git 仓库。仓库只包含代码、前端与截图。
 
@@ -118,10 +129,15 @@
 ├─ 启动影视图鉴.bat            # 早期一键启动（v1 服务，端口 8777）
 ├─ README.md
 ├─ .gitignore                  # 排除 data/、logs/、数据库与转储文件
+├─ requirements.txt            # 运行依赖（版本锁定，运行时 + 采集两段）
+├─ Dockerfile                  # 镜像构建（python:3.12-slim，数据库外挂）
+├─ docker-compose.yml          # 一键编排（端口 8778、卷挂载、健康检查）
+├─ .dockerignore               # 构建上下文排除（数据/日志/config.py）
 ├─ src/
 │  ├─ api2.py                  # 【主服务】FastAPI 只读接口，端口 8778
 │  ├─ start_api2.py            # 【主启动】分离进程启动 api2，日志写 logs/api2.log
 │  ├─ api.py                   # 早期服务版本（端口 8777，供 .bat 调用）
+│  ├─ incremental_index.py     # 【增量索引】fts_dirty 队列 + 触发器，按受影响行重建 FTS
 │  ├─ config.example.py        # 配置模板：复制为 config.py 后填写 TMDB Key
 │  ├─ config.py                # 本地私密配置：数据库路径、语言、并发、年份区间（已 gitignore）
 │  ├─ db.py / schema_ext.py     # 基础表结构与多源扩展表结构
@@ -161,7 +177,8 @@
 | GET | `/` | — | 返回前端页面，优先 `web/index2.html`，不存在时回落 `web/index.html` |
 | GET | `/api/stats` | — | 汇总统计：作品总数、电影数、剧集数、动漫数、有海报数、中文标题数、各源已评分数量、年份区间，以及人物数、演职员关系数 |
 | GET | `/api/filters` | — | 筛选器数据：类型标签（含作品计数）、国家地区（按数量取前 80）、年份最小 / 最大、分类及计数 |
-| GET | `/api/titles` | `q`、`category`、`media_type`、`country`、`genre`、`year_from`、`year_to`、`min_imdb`、`min_douban`、`min_bgm`、`source`、`has_poster`、`sort`、`page`、`size` | 作品检索与列表，返回 `total / page / size / items`；`size` 上限 100 |
+| GET | `/api/titles` | `q`、`category`、`media_type`、`country`、`genre`、`year_from`、`year_to`、`min_imdb`、`min_douban`、`min_bgm`、`min_tmdb`、`tags`、`tags_mode`、`source`、`has_poster`、`sort`、`order`、`page`、`size` | 作品检索与列表，返回 `total / page / size / items / applied`；`size` 上限 100。`tags` 为逗号分隔多标签，`tags_mode=any`（默认，或）`/all`（且），`order=asc/desc` 控制 `sort` 方向，`applied` 回显实际生效条件便于前端回填 |
+| GET | `/api/tags` | `limit`（默认 30） | 高频标签聚合（取自 `titles.tags`，按出现作品数降序），前端标签筛选面板数据源，结果缓存 10 分钟 |
 | GET | `/api/title/{tid}` | 路径参数 `tid` | 作品详情：基础字段 + 类型 + 多源评分 + 演职员（最多 40 人）+ 分季概览 + 分集统计 + 首季分集（最多 200 条） |
 | GET | `/api/title/{tid}/episodes` | `season`（必填）、`limit`（默认 300，上限 500）、`offset` | 按指定季分页拉取分集 |
 | GET | `/api/persons` | `q`（必填）、`limit`（默认 20，上限 50） | 按姓名模糊检索人物，按参演作品数降序 |
@@ -180,6 +197,10 @@
 | `year` | 年份降序，同年按热度 |
 | `rating` | TMDB 评分降序，同分按票数 |
 
+`order=asc|desc` 控制 `sort` 方向；非法 `sort` 自动回落 `hot`，非法 `order` 回落 `desc`。
+
+`tags` 过滤按 `,标签,` 整词匹配（避免「喜剧」误命中「爱情喜剧」），`tags_mode=all` 表示同含全部标签。
+
 示例：
 
 ```bash
@@ -191,6 +212,12 @@ curl "http://127.0.0.1:8778/api/titles?q=bwbj"
 
 # 2020 年后、豆瓣 8.5 分以上、带海报的国产动漫
 curl "http://127.0.0.1:8778/api/titles?category=动漫动画&country=中国&year_from=2020&min_douban=8.5&has_poster=true&sort=douban"
+
+# 标签多选（任一 / 全部）+ 年份升序
+curl "http://127.0.0.1:8778/api/titles?tags=犯罪,悬疑&tags_mode=all&sort=year&order=asc&size=20"
+
+# 标签候选
+curl "http://127.0.0.1:8778/api/tags?limit=20"
 
 # 作品详情与指定季分集
 curl "http://127.0.0.1:8778/api/title/12345"
@@ -210,15 +237,17 @@ curl "http://127.0.0.1:8778/api/title/12345/episodes?season=2"
 ### 2. 依赖
 
 ```bash
-D:\Anaconda\envs\any-auto-register\python.exe -m pip install fastapi uvicorn opencc-python-reimplemented pypinyin requests
+D:\Anaconda\envs\any-auto-register\python.exe -m pip install -r requirements.txt
 ```
+
+`requirements.txt` 已按本机实测版本锁定（Python 3.12），分「运行时」与「采集」两段：
 
 | 依赖 | 用途 |
 |---|---|
-| `fastapi` / `uvicorn` | HTTP 服务与 ASGI 运行时 |
+| `fastapi` / `uvicorn` / `starlette` / `pydantic` | HTTP 服务与 ASGI 运行时 |
 | `opencc-python-reimplemented` | 繁体 → 简体归一（`OpenCC("t2s")`） |
 | `pypinyin` | 生成全拼与首字母列 |
-| `requests` | 各数据源采集 |
+| `requests` / `urllib3` / `certifi` | 各数据源采集（仅采集脚本需要） |
 
 ### 3. 准备数据
 
@@ -267,6 +296,37 @@ curl "http://127.0.0.1:8778/api/filters"
 ```
 
 返回 JSON 即服务正常。
+
+### 6. Docker 部署（可选）
+
+镜像只打包代码与依赖，**数据库不入镜像**（media.db 约 5.7GB，连 WAL 约 7.2GB），运行时以卷挂载：
+
+```bash
+docker compose up -d --build      # 首次构建并后台启动
+docker compose logs -f            # 查看日志
+docker compose down               # 停止
+```
+
+- 端口：`8778:8778`；健康检查走 `/api/stats`（项目未提供 `/api/health`）；
+- 数据挂载：`./data:/app/data`、`./logs:/app/logs`；
+- 配置分离：`.dockerignore` 排除 `src/config.py`，构建时由 `config.example.py` 生成容器内配置，密钥通过环境变量注入（如 `TMDB_API_KEY=xxx docker compose up -d`）；
+- 项目目录为中文名，`docker-compose.yml` 顶层显式声明 `name: tv-atlas`，避免 Compose 推导项目名为空。
+
+### 7. 增量索引更新
+
+新增/修改/删除作品后**无需整库重建 FTS**，由队列表 + 触发器驱动增量同步：
+
+```bash
+cd src
+python incremental_index.py --install-triggers    # 安装 fts_dirty 队列与 3 个触发器（幂等）
+python incremental_index.py --status              # 查看待处理量与索引规模
+python incremental_index.py --run --batch 500     # 消费队列，仅重建受影响行
+python incremental_index.py --run --fill-pinyin   # 顺带补生成拼音列
+python incremental_index.py --bench --n 200       # 增量 vs 全量耗时对比
+python incremental_index.py --uninstall-triggers  # 卸载触发器（保留队列）
+```
+
+实测（本机，titles 149.2 万行）：增量约 11.8 ms/行，全量重建触发器等价的逐行成本外推约 4.9 小时，增量路径优势明显。`--status` 中 `queued` 长期不为 0 说明有变更未被消费，建议挂定时任务。
 
 ---
 
@@ -318,3 +378,4 @@ curl "http://127.0.0.1:8778/api/filters"
 ## 说明
 
 本项目仅用于**本地学习与研究**，数据版权归 TMDB、IMDb、豆瓣、Bangumi、AniList、TVmaze 各平台所有。使用时请遵守各数据源的服务条款，不要用于商业分发或大规模再发布。
+*（内容由AI生成，仅供参考）*

@@ -1,0 +1,23 @@
+# ============================================================
+# 影视图鉴 运行依赖（版本锁定，Python 3.12）
+#   pip install -r requirements.txt
+# 说明：
+#   1) 数据集（data/media.db 约 5.7GB，连 WAL 约 7.2GB）不入镜像/不入库，通过挂载提供；
+#   2) src/config.py 含本地配置与密钥，不提交，首次使用复制 config.example.py；
+#   3) 容器镜像仅需「运行时」段，采集段供本地采集/补全脚本使用。
+# ============================================================
+
+# ---------- 运行时（API 服务） ----------
+fastapi==0.135.3
+uvicorn==0.44.0
+pydantic==2.12.5
+starlette==1.0.0
+pypinyin==0.55.0
+opencc-python-reimplemented==0.1.7
+
+# ---------- 采集 / 补全脚本（可选） ----------
+requests==2.33.1
+urllib3==2.6.3
+certifi==2026.2.25
+charset-normalizer==3.4.7
+idna==3.11

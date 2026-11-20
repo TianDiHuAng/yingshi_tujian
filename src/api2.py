@@ -29,6 +29,7 @@ app = FastAPI(title="全网影视图鉴 API v2")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 _db = {"conn": None, "ts": 0}
+_TAGS_CACHE = {"data": None, "ts": 0}
 
 
 def conn():
@@ -89,6 +90,154 @@ LIST_FIELDS = """id, tmdb_id, media_type, category, title, title_zh, title_zh_s,
 
 HOT_ORDER = "COALESCE(NULLIF(popularity,0), COALESCE(imdb_votes,0)/1000.0) DESC"
 
+# 组合筛选：可排序字段（白名单，杜绝 SQL 注入）
+SORT_FIELDS = {
+    "imdb": ["imdb_rating", "imdb_votes"],
+    "douban": ["douban_score", "douban_votes"],
+    "bgm": ["bangumi_score", "bangumi_rank"],
+    "rating": ["vote_average", "vote_count"],
+    "votes": ["imdb_votes"],
+    "year": ["year"],
+    "popularity": ["popularity"],
+    "updated": ["updated_at"],
+}
+TAGS_MODE_ALL = ("all", "and", "every")
+
+
+def _parse_list(v):
+    """把 "a,b" / ["a","b"] 统一解析为去空去重的列表"""
+    if v is None:
+        return []
+    if isinstance(v, (list, tuple, set)):
+        raw = list(v)
+    else:
+        raw = re.split(r"[,;|、，]+", str(v))
+    out = []
+    for x in raw:
+        s = str(x).strip()
+        if s and s not in out:
+            out.append(s)
+    return out
+
+
+def _tags_clause(tags, mode="any"):
+    """标签多值条件：tags 字段为逗号分隔文本，用 ',tags,' 包裹做整词匹配"""
+    tl = _parse_list(tags)
+    if not tl:
+        return None, []
+    parts, args = [], []
+    for tg in tl:
+        norm = tg.replace(" ", "")
+        parts.append("(COALESCE(tags,'') <> '' AND (',' || REPLACE(tags,' ','') || ',') LIKE ?)")
+        args.append("%," + norm + ",%")
+    joiner = " AND " if str(mode or "").lower() in TAGS_MODE_ALL else " OR "
+    return "(" + joiner.join(parts) + ")", args
+
+
+def _order_by(sort, order=None):
+    """构造 ORDER BY：支持 asc/desc；空值恒排最后"""
+    s = (sort or "hot").strip().lower()
+    direction = "ASC" if str(order or "").strip().lower() in ("asc", "ascend", "up") else "DESC"
+    if s in ("hot", "relevance"):
+        if direction == "DESC":
+            return HOT_ORDER
+        return "COALESCE(NULLIF(popularity,0), COALESCE(imdb_votes,0)/1000.0) ASC"
+    cols = SORT_FIELDS.get(s)
+    if not cols:
+        return HOT_ORDER
+    expr = []
+    for col in cols:
+        expr.append("(%s IS NULL) ASC" % col)
+        d = direction
+        if col == "bangumi_rank":      # 排名越小越好，方向取反
+            d = "DESC" if direction == "ASC" else "ASC"
+        expr.append("%s %s" % (col, d))
+    expr.append(HOT_ORDER)             # 稳定兜底
+    return ", ".join(expr)
+
+
+# ---------- 职务中文化 ----------
+
+JOB_CN = {
+    "actor": "演员", "director": "导演", "writer": "编剧", "producer": "制片人",
+    "voice_actor": "配音", "author": "原著", "screenplay": "编剧", "story": "故事",
+    "executive producer": "执行制片", "novel": "原著小说", "book": "原著",
+    "adaptation": "改编", "original story": "原创故事", "characters": "角色",
+    "original film writer": "原作编剧", "comic book": "原著漫画",
+}
+
+
+def job_cn(role_type=None, job=None, character=None):
+    """credits 英文职务 -> 中文展示名；有角色名时优先显示角色名"""
+    if character:
+        return str(character)
+    for key in (job, role_type):
+        if not key:
+            continue
+        k = str(key).strip().lower()
+        return JOB_CN.get(k, str(key))
+    return ""
+
+
+# ---------- 检索：拼音首字母 / 全拼 / 中文 ----------
+
+def _score_order(term):
+    """相关性排序表达式（匹配度优先，其次按用户选择的排序）"""
+    t_s = t2s("".join(CJK.findall(term))) or t2s(term)
+    expr = ("CASE WHEN title_zh_s = ? OR title_zh = ? OR title = ? THEN 0 "
+            "WHEN title_zh_s LIKE ? OR title_zh LIKE ? OR title LIKE ? THEN 1 "
+            "WHEN COALESCE(title_zh_s,'') LIKE ? OR COALESCE(title_zh,'') LIKE ? "
+            "OR COALESCE(original_title,'') LIKE ? OR COALESCE(english_title,'') LIKE ? THEN 2 "
+            "ELSE 3 END ASC, ")
+    pargs = [t_s, term, term, t_s + "%", term + "%", term + "%",
+             "%" + t_s + "%", "%" + term + "%", "%" + term + "%", "%" + term + "%"]
+    return expr, pargs
+
+
+def _q_tokens(term):
+    low = term.lower()
+    toks = [x for x in re.split(r"[^0-9a-z]+", low) if x]
+    return low, toks
+
+
+def _search_fast(term):
+    """快速路径：中文按字短语走 FTS，英文/拼音走 FTS 前缀（title_py1 无分隔，gtjr -> gtj* / gtjr*）"""
+    parts, pargs = [], []
+    cjk = "".join(CJK.findall(term))
+    if cjk:
+        phrase = " ".join(list(t2s(cjk)))
+        parts.append("id IN (SELECT rowid FROM titles_fts_zh WHERE titles_fts_zh MATCH ?)")
+        pargs.append('"' + phrase + '"')
+    low, toks = _q_tokens(term)
+    if toks and all(ord(ch) < 128 for ch in low):
+        fts = [x + "*" for x in toks[:4] if x not in ("and", "or", "not", "near")]
+        if fts:
+            parts.append("id IN (SELECT rowid FROM titles_fts WHERE titles_fts MATCH ?)")
+            pargs.append(" OR ".join(fts))
+    if not parts:
+        return None
+    return "(" + " OR ".join(parts) + ")", pargs
+
+
+def _search_like(term):
+    """兜底路径：中文字串 / 拼音首字母连续（子串）匹配，兼容全拼与大小写"""
+    low, toks = _q_tokens(term)
+    cjk = "".join(CJK.findall(term))
+    ors, pargs = [], []
+    for x in (toks or [low])[:4]:
+        if not x:
+            continue
+        ors.append("(COALESCE(title_py1,'') LIKE ? OR COALESCE(title_py,'') LIKE ? "
+                   "OR COALESCE(title,'') LIKE ? OR COALESCE(original_title,'') LIKE ? "
+                   "OR COALESCE(english_title,'') LIKE ?)")
+        pargs += ["%" + x + "%", "%" + x + "%", "%" + x + "%", "%" + x + "%", "%" + x + "%"]
+    if cjk:
+        ors.append("(COALESCE(title_zh_s,'') LIKE ? OR COALESCE(title_zh,'') LIKE ? OR title LIKE ?)")
+        pargs += ["%" + cjk + "%"] * 3
+    if not ors:
+        return None
+    return "(" + " OR ".join(ors) + ")", pargs
+
 
 @app.get("/api/stats")
 def stats():
@@ -130,105 +279,133 @@ def filters():
 
 @app.get("/api/titles")
 def titles(q: Optional[str] = None, category: Optional[str] = None, media_type: Optional[str] = None,
-           country: Optional[str] = None, genre: Optional[int] = None, year_from: Optional[int] = None,
-           year_to: Optional[int] = None, min_imdb: Optional[float] = None, min_douban: Optional[float] = None,
-           min_bgm: Optional[float] = None, source: Optional[str] = None, has_poster: bool = False,
-           sort: str = "hot", page: int = 1, size: int = 30):
+           country: Optional[str] = None, genre: Optional[str] = None, year_from: Optional[int] = None,
+           year_to: Optional[int] = None,
+           min_imdb: Optional[float] = None, max_imdb: Optional[float] = None,
+           min_douban: Optional[float] = None, max_douban: Optional[float] = None,
+           min_bgm: Optional[float] = None, max_bgm: Optional[float] = None,
+           min_tmdb: Optional[float] = None, max_tmdb: Optional[float] = None,
+           tags: Optional[str] = None, tags_mode: str = "any",
+           source: Optional[str] = None, has_poster: bool = False,
+           sort: str = "hot", order: Optional[str] = None, page: int = 1, size: int = 30):
     c = conn()
     size = max(1, min(size, 100))
     page = max(1, page)
     where, args = [], []
-    if q and q.strip():
-        term = q.strip()
-        py_parts, py_args = [], []
-        if term.isascii() and term.isalpha():
-            t2 = term.lower()
-            py_parts.append("(title_py LIKE ? OR title_py1 LIKE ?)")
-            py_args = ["%" + t2 + "%", "%" + t2 + "%"]
-        cjk = "".join(CJK.findall(term))
-        if cjk:
-            # 中文单字索引：按字切分短语匹配，支持 1-3 字快速检索
-            phrase = " ".join(list(t2s(cjk)))
-            where.append("id IN (SELECT rowid FROM titles_fts_zh WHERE titles_fts_zh MATCH ?)")
-            args.append('"' + phrase + '"')
-        elif len(term) >= 3:
-            # trigram 全文索引：支持中文/英文/拼音子串匹配
-            terms = ['"' + term.replace('"', '""') + '"']
-            if py_parts:
-                terms.append('"' + t2 + '"')
-            where.append("id IN (SELECT rowid FROM titles_fts WHERE titles_fts MATCH ?)")
-            args.append(" OR ".join(terms))
-        else:
-            like = "%" + term + "%"
-            if term.isascii():
-                where.append("(title LIKE ? OR COALESCE(original_title,'') LIKE ? OR COALESCE(english_title,'') LIKE ?)")
-                args += [like, like, like]
-            else:
-                where.append("(COALESCE(title_zh_s,'') LIKE ? OR COALESCE(title_zh,'') LIKE ? OR title LIKE ?)")
-                args += [like, like, like]
-        if py_parts and len(term) < 3:
-            where[-1] = "(" + where[-1] + " OR " + " OR ".join(py_parts) + ")"
-            args += py_args
     if category:
         where.append("category = ?"); args.append(category)
     if media_type:
         where.append("media_type = ?"); args.append(media_type)
     if country:
         where.append("(country_name = ? OR origin_country = ?)"); args += [country, country]
-    if genre:
-        where.append("id IN (SELECT title_id FROM title_genres WHERE genre_id = ?)"); args.append(genre)
-    if year_from:
-        where.append("year >= ?"); args.append(year_from)
-    if year_to:
-        where.append("year <= ?"); args.append(year_to)
-    if min_imdb:
-        where.append("imdb_rating >= ?"); args.append(min_imdb)
-    if min_douban:
-        where.append("douban_score >= ?"); args.append(min_douban)
-    if min_bgm:
-        where.append("bangumi_score >= ?"); args.append(min_bgm)
+    # 题材支持多值：genre=28 或 genre=28,12,16（OR 语义）
+    gids = []
+    for g in _parse_list(genre):
+        try:
+            gids.append(int(g))
+        except (TypeError, ValueError):
+            continue
+    if gids:
+        where.append("id IN (SELECT title_id FROM title_genres WHERE genre_id IN (%s))"
+                     % ",".join("?" * len(gids)))
+        args += gids
+    # 年份区间
+    if year_from is not None:
+        where.append("year >= ?"); args.append(int(year_from))
+    if year_to is not None:
+        where.append("year <= ?"); args.append(int(year_to))
+    # 评分下限 / 区间（空值不参与比较）
+    for col, lo, hi in (("imdb_rating", min_imdb, max_imdb),
+                        ("douban_score", min_douban, max_douban),
+                        ("bangumi_score", min_bgm, max_bgm),
+                        ("vote_average", min_tmdb, max_tmdb)):
+        if lo is not None:
+            where.append("%s IS NOT NULL AND %s >= ?" % (col, col)); args.append(float(lo))
+        if hi is not None:
+            where.append("%s IS NOT NULL AND %s <= ?" % (col, col)); args.append(float(hi))
+    # 标签多值：tags=爽片,犯罪&tags_mode=all
+    tclause, targs = _tags_clause(tags, tags_mode)
+    if tclause:
+        where.append(tclause); args += targs
     if source:
         where.append("COALESCE(sources,'') LIKE ?"); args.append("%" + source + "%")
     if has_poster:
         where.append("poster_path IS NOT NULL AND poster_path <> ''")
-    w = (" WHERE " + " AND ".join(where)) if where else ""
+    order_sql = _order_by(sort, order)
 
-    order = {
-        "hot": HOT_ORDER,
-        "imdb": "COALESCE(imdb_rating,0) DESC, COALESCE(imdb_votes,0) DESC",
-        "votes": "COALESCE(imdb_votes,0) DESC",
-        "year": "COALESCE(year,0) DESC, " + HOT_ORDER,
-        "douban": "COALESCE(douban_score,0) DESC, COALESCE(douban_votes,0) DESC",
-        "bgm": "CASE WHEN COALESCE(bangumi_rank,0)>0 THEN 0 ELSE 1 END, COALESCE(bangumi_score,0) DESC, COALESCE(bangumi_rank,999999)",
-        "rating": "COALESCE(vote_average,0) DESC, COALESCE(vote_count,0) DESC",
-    }.get(sort, HOT_ORDER)
+    term = (q or "").strip()
+    rel_expr, rel_args = ("", [])
+    if term:
+        rel_expr, rel_args = _score_order(term)
 
-    rel_args = []
-    if q and q.strip():
-        t_raw = q.strip()
-        t_s = t2s("".join(CJK.findall(t_raw))) or t2s(t_raw)
-        order = ("CASE "
-                 "WHEN title_zh_s = ? OR title_zh = ? OR title = ? THEN 0 "
-                 "WHEN title_zh_s LIKE ? OR title_zh LIKE ? OR title LIKE ? THEN 1 "
-                 "WHEN COALESCE(title_zh_s,'') LIKE ? OR COALESCE(title_zh,'') LIKE ? "
-                 "OR COALESCE(original_title,'') LIKE ? OR COALESCE(english_title,'') LIKE ? THEN 2 "
-                 "ELSE 3 END ASC, " + order)
-        rel_args = [t_s, t_raw, t_raw, t_s + "%", t_raw + "%", t_raw + "%",
-                    "%" + t_s + "%", "%" + t_raw + "%", "%" + t_raw + "%", "%" + t_raw + "%"]
+    def run(clause, cargs):
+        conds = list(where)
+        if clause:
+            conds.append(clause)
+        w = " WHERE " + " AND ".join(conds) if conds else ""
+        a = list(args) + list(cargs)
+        try:
+            tot = c.execute("SELECT count(*) FROM titles" + w, a).fetchone()[0]
+        except Exception as e:
+            raise HTTPException(500, str(e))
+        rs = c.execute("SELECT " + LIST_FIELDS + " FROM titles" + w + " ORDER BY " + rel_expr + order_sql
+                       + " LIMIT ? OFFSET ?", a + rel_args + [size, (page - 1) * size]).fetchall()
+        return tot, rs
 
-    try:
-        total = c.execute("SELECT count(*) FROM titles" + w, args).fetchone()[0]
-    except Exception as e:
-        raise HTTPException(500, str(e))
-    rows = c.execute("SELECT " + LIST_FIELDS + " FROM titles" + w + " ORDER BY " + order + " LIMIT ? OFFSET ?",
-                     args + rel_args + [size, (page - 1) * size]).fetchall()
+    clause, cargs = (None, [])
+    if term:
+        fast = _search_fast(term)
+        if fast:
+            clause, cargs = fast
+    total, rows = run(clause, cargs)
+    if term and total == 0:
+        # 前缀未命中时退回子串匹配（首字母连续 / 中文子串），兼容全拼与大小写
+        lk = _search_like(term)
+        if lk:
+            total, rows = run(lk[0], lk[1])
     items = []
     for r in rows:
         d = r2d(r)
         d["poster"] = img(d.get("poster_path"))
         d["backdrop"] = img(d.get("backdrop_path"), "backdrop")
         items.append(d)
-    return {"total": total, "page": page, "size": size, "items": items}
+    applied = {k: v for k, v in {
+        "q": q, "category": category, "media_type": media_type, "country": country,
+        "genre": genre, "year_from": year_from, "year_to": year_to,
+        "min_imdb": min_imdb, "max_imdb": max_imdb, "min_douban": min_douban, "max_douban": max_douban,
+        "min_bgm": min_bgm, "max_bgm": max_bgm, "min_tmdb": min_tmdb, "max_tmdb": max_tmdb,
+        "tags": tags, "tags_mode": tags_mode, "source": source, "has_poster": has_poster,
+    }.items() if v not in (None, "", False)}
+    if not tags:                      # tags_mode 仅在标签筛选生效时回显
+        applied.pop("tags_mode", None)
+    s_norm = (sort or "hot").strip().lower()
+    if s_norm not in SORT_FIELDS and s_norm not in ("hot", "relevance"):
+        s_norm = "hot"                # 非法排序字段统一回显生效值，避免前端回填脏值
+    return {"total": total, "page": page, "size": size, "sort": s_norm, "order": (order or "desc"),
+            "applied": applied, "items": items}
+
+
+@app.get("/api/tags")
+def tags(limit: int = 60):
+    """高频标签（用于组合筛选的标签多选面板）；结果进程内缓存 10 分钟"""
+    global _TAGS_CACHE
+    now = time.time()
+    if _TAGS_CACHE["data"] and now - _TAGS_CACHE["ts"] < 600:
+        return _TAGS_CACHE["data"]
+    c = conn()
+    from collections import Counter
+    cnt = Counter()
+    n = 0
+    for (raw,) in c.execute("SELECT tags FROM titles WHERE COALESCE(tags,'')<>''"):
+        n += 1
+        for t in str(raw).replace("，", ",").split(","):
+            t = t.strip()
+            if t:
+                cnt[t] += 1
+    data = {"tags": [{"tag": k, "cnt": v} for k, v in cnt.most_common(max(1, min(limit, 300)))],
+            "sampled": n}
+    _TAGS_CACHE = {"data": data, "ts": now}
+    return data
 
 
 @app.get("/api/title/{tid}")
@@ -256,7 +433,9 @@ def title_detail(tid: int):
         pass
     d["cast"] = []
     try:
-        rows = [r2d(x) for x in c.execute("""SELECT p.id person_id, p.name, c.role_type role, c.job, c.character,
+        rows = [r2d(x) for x in c.execute("""SELECT p.id person_id,
+            COALESCE(NULLIF(p.name_cn,''), p.name) name, p.name name_raw,
+            c.role_type role, c.job, c.character,
             MIN(COALESCE(c.cast_order,999)) order_no, p.profile_path
             FROM credits c JOIN persons p ON p.id=c.person_id WHERE c.title_id=?
             GROUP BY p.id ORDER BY order_no LIMIT 90""", (tid,))]
@@ -268,6 +447,7 @@ def title_detail(tid: int):
             seen.add(nm)
             pp = x.pop("profile_path", None) or name_profile(c, nm)
             x["profile"] = img(pp, "profile")
+            x["role_cn"] = job_cn(x.get("role"), x.get("job"), x.get("character"))
             cast.append(x)
             if len(cast) >= 40:
                 break
@@ -310,35 +490,80 @@ def title_episodes(tid: int, season: int = Query(...), limit: int = 300, offset:
 
 
 @app.get("/api/persons")
-def persons(q: str = Query(...), limit: int = 20):
+def persons(q: str = Query(""), page: int = 1, size: int = 24, sort: str = "works"):
     c = conn()
-    rows = c.execute("""SELECT p.id, p.name, p.profile_path, count(c.id) works
-        FROM persons p LEFT JOIN credits c ON c.person_id=p.id
-        WHERE p.name LIKE ? GROUP BY p.id ORDER BY works DESC LIMIT ?""",
-                     ("%" + q + "%", min(limit, 50))).fetchall()
-    out = [r2d(r) for r in rows]
-    for x in out:
-        x["profile"] = img(x.pop("profile_path", None), "profile")
-    return {"items": out}
+    page = max(1, page)
+    size = max(1, min(size, 60))
+    kw = "%" + q.strip() + "%"
+    if not q.strip():
+        # 空查询：按姓名索引顺序浏览，避免全库 join 造成慢查询
+        total = c.execute("SELECT COUNT(*) FROM persons").fetchone()[0]
+        rows = c.execute("SELECT p.id, COALESCE(NULLIF(p.name_cn,''), p.name) name, p.name name_raw, "
+                         "p.name_en, p.gender, p.department, p.profile_path, "
+                         "(SELECT count(DISTINCT title_id) FROM credits WHERE person_id=p.id) works, "
+                         "COALESCE(p.popularity,0) popularity "
+                         "FROM persons p ORDER BY p.name ASC LIMIT ? OFFSET ?",
+                         [size, (page - 1) * size]).fetchall()
+    else:
+        base = (" FROM persons p LEFT JOIN credits c ON c.person_id=p.id "
+                "WHERE p.name LIKE ? OR COALESCE(p.name_en,'') LIKE ? OR COALESCE(p.name_cn,'') LIKE ?")
+        sql_args = [kw, kw, kw]
+        total = c.execute("SELECT count(DISTINCT p.id)" + base, sql_args).fetchone()[0]
+        order = {
+            "works": "works DESC, COALESCE(p.popularity,0) DESC",
+            "popularity": "COALESCE(p.popularity,0) DESC, works DESC",
+            "name": "p.name ASC",
+        }.get(sort, "works DESC, COALESCE(p.popularity,0) DESC")
+        rows = c.execute("SELECT p.id, COALESCE(NULLIF(p.name_cn,''), p.name) name, p.name name_raw, "
+                         "p.name_en, p.gender, p.department, p.profile_path, "
+                         "count(DISTINCT c.title_id) works, COALESCE(p.popularity,0) popularity" + base
+                         + " GROUP BY p.id ORDER BY " + order + " LIMIT ? OFFSET ?",
+                         sql_args + [size, (page - 1) * size]).fetchall()
+    items = []
+    for r in rows:
+        d = r2d(r)
+        d["profile"] = img(d.pop("profile_path", None), "profile")
+        items.append(d)
+    return {"total": total, "page": page, "size": size, "items": items}
 
 
 @app.get("/api/person/{pid}")
-def person_detail(pid: int):
+def person_detail(pid: int, limit: int = 120):
     c = conn()
     p = c.execute("SELECT * FROM persons WHERE id=?", (pid,)).fetchone()
     if not p:
         raise HTTPException(404, "not found")
     d = r2d(p)
-    d["profile"] = img(d.get("profile_path"), "profile")
-    works = []
-    for r in c.execute("""SELECT t.id, t.title, t.title_zh, t.year, t.media_type, t.category, t.poster_path,
-            t.imdb_rating, t.douban_score, t.popularity, c.role, c.character
+    d["profile"] = img(d.pop("profile_path", None), "profile")
+    limit = max(1, min(limit, 400))
+    works, index = [], {}
+    rows = c.execute("""SELECT t.id, t.title, t.title_zh, t.title_zh_s, t.original_title, t.year,
+            t.media_type, t.category, t.poster_path, t.imdb_rating, t.douban_score, t.popularity,
+            c.job, c.role_type, c.character, c.department, COALESCE(c.cast_order,999) order_no
         FROM credits c JOIN titles t ON t.id=c.title_id WHERE c.person_id=?
-        ORDER BY COALESCE(t.popularity,0) DESC LIMIT 200""", (pid,)):
+        ORDER BY COALESCE(t.popularity,0) DESC, order_no ASC LIMIT 400""", (pid,)).fetchall()
+    for r in rows:
         x = r2d(r)
+        tid = x["id"]
+        label = job_cn(x.get("role_type"), x.get("job"), x.get("character"))
+        if tid in index:
+            w = index[tid]
+            if label and label not in w["roles"]:
+                w["roles"].append(label)
+            continue
+        if len(works) >= limit:
+            continue
         x["poster"] = img(x.pop("poster_path", None))
+        x["role"] = label
+        x["roles"] = [label] if label else []
+        index[tid] = x
         works.append(x)
     d["works"] = works
+    try:
+        d["work_count"] = c.execute(
+            "SELECT COUNT(DISTINCT title_id) FROM credits WHERE person_id=?", (pid,)).fetchone()[0]
+    except Exception:
+        d["work_count"] = len(works)
     return d
 
 
