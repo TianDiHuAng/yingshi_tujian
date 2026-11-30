@@ -49,6 +49,9 @@ ENV/
 Thumbs.db
 desktop.ini
 
+# ===== 开发期归档（探测脚本/历史备份）=====
+_archive/
+
 # ===== 备份文件 =====
 *.bak
 *.bak[0-9]*
