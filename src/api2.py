@@ -252,8 +252,12 @@ def stats():
         sum(case when douban_score is not null then 1 else 0 end) douban_rated,
         sum(case when bangumi_score is not null then 1 else 0 end) bgm_rated,
         sum(case when anilist_score is not null then 1 else 0 end) al_rated,
-        min(year) ymin, max(year) ymax FROM titles""").fetchone()
+        min(year) ymin, max(year) ymax FROM titles WHERE COALESCE(is_stub,0)=0""").fetchone()
     out = r2d(q1)
+    try:
+        out["stub_hidden"] = c.execute("SELECT count(*) FROM titles WHERE COALESCE(is_stub,0)=1").fetchone()[0]
+    except Exception:
+        out["stub_hidden"] = 0
     try:
         out["persons"] = c.execute("SELECT count(*) FROM persons").fetchone()[0]
         out["credits"] = c.execute("SELECT count(*) FROM credits").fetchone()[0]
@@ -271,9 +275,10 @@ def filters():
     countries = [r2d(r) for r in c.execute("""SELECT COALESCE(NULLIF(country_name,''), origin_country) name, count(*) cnt
         FROM titles WHERE COALESCE(NULLIF(country_name,''), origin_country) IS NOT NULL
           AND COALESCE(NULLIF(country_name,''), origin_country)<>''
+          AND COALESCE(is_stub,0)=0
         GROUP BY 1 ORDER BY cnt DESC LIMIT 80""")]
     yr = c.execute("SELECT min(year), max(year) FROM titles WHERE year>1900").fetchone()
-    cats = [r2d(r) for r in c.execute("SELECT category, count(*) cnt FROM titles GROUP BY 1 ORDER BY cnt DESC")]
+    cats = [r2d(r) for r in c.execute("SELECT category, count(*) cnt FROM titles WHERE COALESCE(is_stub,0)=0 GROUP BY 1 ORDER BY cnt DESC")]
     return {"genres": genres, "countries": countries, "years": {"min": yr[0], "max": yr[1]}, "categories": cats}
 
 
@@ -287,11 +292,15 @@ def titles(q: Optional[str] = None, category: Optional[str] = None, media_type: 
            min_tmdb: Optional[float] = None, max_tmdb: Optional[float] = None,
            tags: Optional[str] = None, tags_mode: str = "any",
            source: Optional[str] = None, has_poster: bool = False,
+           include_stub: bool = False,
            sort: str = "hot", order: Optional[str] = None, page: int = 1, size: int = 30):
     c = conn()
     size = max(1, min(size, 100))
     page = max(1, page)
     where, args = [], []
+    # 默认屏蔽空壳条目（无海报+无中文名+无简介），可通过 include_stub=true 显式查看
+    if not include_stub:
+        where.append("COALESCE(is_stub,0)=0")
     if category:
         where.append("category = ?"); args.append(category)
     if media_type:
