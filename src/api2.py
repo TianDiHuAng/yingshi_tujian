@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """多源影视图鉴 API v2（只读，不干扰后台采集写入）"""
-import os, sys, sqlite3, json, time, re
+import os, sys, sqlite3, json, time, re, hashlib, urllib.request, urllib.parse
 from typing import Optional, List
 from fastapi import FastAPI, Query, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -48,10 +48,17 @@ def conn():
     return _db["conn"]
 
 
+_DOUBAN_HOSTS = ("doubanio.com", "douban.com")
+_IMG_CACHE = os.path.join(ROOT, "data", "cache", "img")
+
+
 def img(path, kind="poster"):
+    """封面地址：TMDB 相对路径拼 CDN；豆瓣图床外链被反爬(418)，改走本地代理缓存"""
     if not path:
         return None
     if path.startswith("http"):
+        if any(h in path for h in _DOUBAN_HOSTS):
+            return "/img/douban?u=" + urllib.parse.quote(path, safe="")
         return path
     return IMG_BASE + IMG_SIZES.get(kind, "w342") + path
 
@@ -340,6 +347,11 @@ def titles(q: Optional[str] = None, category: Optional[str] = None, media_type: 
         where.append("COALESCE(sources,'') LIKE ?"); args.append("%" + source + "%")
     if has_poster:
         where.append("poster_path IS NOT NULL AND poster_path <> ''")
+    # 按源排序时只保留该源确有评分的条目（否则无该源评分的百万级记录只会排在尾部空转翻页）
+    _src_col = {"imdb": "imdb_rating", "douban": "douban_score", "bgm": "bangumi_score"}.get(
+        (sort or "").strip().lower())
+    if _src_col and not (q or "").strip():
+        where.append("%s IS NOT NULL" % _src_col)
     order_sql = _order_by(sort, order)
 
     term = (q or "").strip()
@@ -593,6 +605,36 @@ def top_ratings(source: str = "imdb", limit: int = 50):
         d["poster"] = img(d.get("poster_path"))
         items.append(d)
     return {"items": items}
+
+
+@app.get("/img/douban")
+def img_douban(u: str):
+    """豆瓣图床禁止外链（HTTP 418）：服务端带豆瓣 Referer 拉取，落盘缓存后回传"""
+    if not u.startswith("http") or not any(h in u for h in _DOUBAN_HOSTS):
+        raise HTTPException(400, "bad url")
+    ext = os.path.splitext(urllib.parse.urlparse(u).path)[1].lower()
+    if ext not in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
+        ext = ".jpg"
+    fn = os.path.join(_IMG_CACHE, hashlib.sha1(u.encode("utf-8")).hexdigest() + ext)
+    if os.path.exists(fn) and os.path.getsize(fn) > 512:
+        return FileResponse(fn, headers={"Cache-Control": "public, max-age=2592000"})
+    try:
+        os.makedirs(_IMG_CACHE, exist_ok=True)
+        req = urllib.request.Request(u, headers={
+            "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                           "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"),
+            "Referer": "https://movie.douban.com/",
+        })
+        data = urllib.request.urlopen(req, timeout=20).read()
+        if len(data) < 512:
+            raise HTTPException(502, "empty image")
+        with open(fn, "wb") as f:
+            f.write(data)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(502, "fetch failed")
+    return FileResponse(fn, headers={"Cache-Control": "public, max-age=2592000"})
 
 
 @app.get("/")
