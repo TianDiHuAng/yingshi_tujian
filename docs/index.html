@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>影视图鉴 · 全网影视动漫检索图鉴</title>
+<meta name="description" content="影视图鉴：把 TMDB、IMDb、豆瓣、Bangumi、AniList、TVmaze 六个数据源融合进本地 SQLite，中文优先的秒级影视动漫检索图鉴。">
+<style>
+  :root{
+    --bg:#0b0e14;
+    --bg-soft:#121722;
+    --bg-card:#161c28;
+    --line:#232c3c;
+    --line-soft:#1c2431;
+    --text:#e8edf5;
+    --text-dim:#9aa8bd;
+    --text-mute:#6b7a90;
+    --accent:#ffb020;
+    --accent-soft:rgba(255,176,32,.12);
+    --accent2:#4ea1ff;
+    --accent2-soft:rgba(78,161,255,.12);
+    --radius:14px;
+    --maxw:1120px;
+  }
+  *{box-sizing:border-box;}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1200px 600px at 15% -10%, rgba(255,176,32,.10), transparent 60%),
+      radial-gradient(900px 500px at 90% 0%, rgba(78,161,255,.10), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB","Source Han Sans SC","Noto Sans CJK SC",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-size:16px;
+    line-height:1.75;
+    letter-spacing:.01em;
+  }
+  a{color:var(--accent2);text-decoration:none;}
+  a:hover{text-decoration:underline;}
+  code,pre,kbd{font-family:"Cascadia Mono",Consolas,"SFMono-Regular",Menlo,Monaco,"Courier New",monospace;}
+  .wrap{max-width:var(--maxw);margin:0 auto;padding:0 22px;}
+
+  /* ---------- 顶栏 ---------- */
+  header.site{
+    position:sticky;top:0;z-index:50;
+    background:rgba(11,14,20,.82);
+    backdrop-filter:blur(10px);
+    -webkit-backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line-soft);
+  }
+  .navbar{display:flex;align-items:center;gap:18px;height:58px;}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.02em;}
+  .brand .dot{
+    width:9px;height:9px;border-radius:50%;
+    background:var(--accent);box-shadow:0 0 12px var(--accent);
+    flex:0 0 auto;
+  }
+  .navbar nav{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;}
+  .navbar nav a{
+    color:var(--text-dim);font-size:14px;padding:7px 11px;border-radius:9px;white-space:nowrap;
+  }
+  .navbar nav a:hover{background:var(--bg-soft);color:var(--text);text-decoration:none;}
+
+  /* ---------- Hero ---------- */
+  .hero{padding:74px 0 56px;position:relative;overflow:hidden;}
+  .hero .eyebrow{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:13px;color:var(--accent);
+    background:var(--accent-soft);
+    border:1px solid rgba(255,176,32,.28);
+    padding:5px 12px;border-radius:999px;margin-bottom:20px;
+  }
+  h1{
+    margin:0 0 18px;
+    font-size:clamp(30px,5.2vw,52px);
+    line-height:1.24;
+    letter-spacing:.01em;
+    font-weight:800;
+  }
+  h1 .hl{
+    background:linear-gradient(100deg,var(--accent) 10%,#ffd977 55%,#ff9a3c 95%);
+    -webkit-background-clip:text;background-clip:text;
+    -webkit-text-fill-color:transparent;color:transparent;
+  }
+  .lede{
+    font-size:clamp(15px,1.6vw,18px);
+    color:var(--text-dim);
+    max-width:62ch;margin:0 0 28px;
+  }
+  .lede strong{color:var(--text);font-weight:600;}
+  .chips{display:flex;flex-wrap:wrap;gap:9px;margin-bottom:30px;}
+  .chip{
+    font-size:13px;color:var(--text-dim);
+    background:var(--bg-card);
+    border:1px solid var(--line);
+    padding:6px 13px;border-radius:999px;
+  }
+  .chip b{color:var(--text);font-weight:600;}
+  .notice{
+    display:flex;gap:12px;align-items:flex-start;
+    background:linear-gradient(180deg,rgba(255,176,32,.09),rgba(255,176,32,.03));
+    border:1px solid rgba(255,176,32,.26);
+    border-left:3px solid var(--accent);
+    border-radius:12px;
+    padding:16px 18px;
+    font-size:14.5px;color:#f0d9ae;
+    max-width:80ch;
+  }
+  .notice .ico{flex:0 0 auto;font-weight:800;color:var(--accent);}
+
+  /* ---------- 小节 ---------- */
+  section{padding:56px 0;border-top:1px solid var(--line-soft);}
+  .sec-head{margin-bottom:30px;}
+  .sec-idx{
+    font-size:12.5px;letter-spacing:.16em;color:var(--text-mute);
+    text-transform:uppercase;display:block;margin-bottom:10px;
+  }
+  h2{
+    font-size:clamp(21px,2.6vw,28px);margin:0 0 12px;font-weight:750;line-height:1.35;
+  }
+  h2 .bar{
+    display:inline-block;width:6px;height:.95em;border-radius:3px;
+    background:var(--accent);vertical-align:-2px;margin-right:12px;
+  }
+  .sec-sub{color:var(--text-dim);margin:0;max-width:70ch;font-size:15.5px;}
+  h3{font-size:16.5px;margin:0 0 10px;font-weight:700;}
+
+  /* ---------- 数据规模 ---------- */
+  .stats{
+    display:grid;gap:14px;
+    grid-template-columns:repeat(auto-fit,minmax(158px,1fr));
+    margin-bottom:26px;
+  }
+  .stat{
+    background:var(--bg-card);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:18px 16px;
+    position:relative;overflow:hidden;
+  }
+  .stat::after{
+    content:"";position:absolute;inset:auto 0 0 0;height:2px;
+    background:linear-gradient(90deg,var(--accent),transparent);
+    opacity:.7;
+  }
+  .stat .num{
+    font-size:clamp(22px,2.6vw,30px);font-weight:800;letter-spacing:.01em;
+    color:var(--text);line-height:1.2;
+  }
+  .stat .num small{font-size:.52em;font-weight:600;color:var(--text-dim);margin-left:4px;}
+  .stat .lbl{font-size:13px;color:var(--text-mute);margin-top:6px;}
+
+  /* ---------- 表格 ---------- */
+  .table-wrap{
+    overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);
+    background:var(--bg-card);-webkit-overflow-scrolling:touch;
+  }
+  table{border-collapse:collapse;width:100%;min-width:560px;font-size:14.5px;}
+  caption{caption-side:top;text-align:left;padding:14px 16px 0;color:var(--text-mute);font-size:13px;}
+  th,td{padding:12px 16px;text-align:left;border-bottom:1px solid var(--line-soft);vertical-align:top;}
+  thead th{
+    font-size:12.5px;letter-spacing:.08em;color:var(--text-mute);font-weight:600;
+    text-transform:uppercase;background:var(--bg-soft);white-space:nowrap;
+  }
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr:hover{background:rgba(255,255,255,.02);}
+  td.k{color:var(--text);font-weight:600;white-space:nowrap;}
+  td .mono{font-family:"Cascadia Mono",Consolas,monospace;font-size:13.5px;color:var(--accent);}
+
+  /* ---------- 功能卡 ---------- */
+  .cards{
+    display:grid;gap:16px;
+    grid-template-columns:repeat(auto-fit,minmax(272px,1fr));
+  }
+  .card{
+    background:var(--bg-card);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:20px 20px 22px;
+    transition:transform .18s ease, border-color .18s ease, background .18s ease;
+  }
+  .card:hover{transform:translateY(-3px);border-color:#31405a;background:#18202d;}
+  .card .badge{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:30px;height:30px;border-radius:9px;
+    background:var(--accent2-soft);color:var(--accent2);
+    font-size:13px;font-weight:700;margin-bottom:12px;
+  }
+  .card p{margin:0;font-size:14.5px;color:var(--text-dim);}
+  .card p em{color:var(--text);font-style:normal;font-weight:600;}
+
+  /* ---------- 截图 ---------- */
+  .shots{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));}
+  figure.shot{
+    margin:0;background:var(--bg-card);border:1px solid var(--line);
+    border-radius:var(--radius);overflow:hidden;
+    transition:border-color .18s ease, transform .18s ease;
+  }
+  figure.shot:hover{border-color:#374761;transform:translateY(-2px);}
+  figure.shot button.zoom{
+    display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in;
+    position:relative;line-height:0;
+  }
+  figure.shot img{
+    display:block;width:100%;height:auto;
+    aspect-ratio:16/10;object-fit:cover;object-position:top center;
+    background:#0e131c;
+  }
+  figure.shot button.zoom::after{
+    content:"点击放大";
+    position:absolute;right:10px;bottom:10px;
+    font-size:12px;line-height:1.6;color:#dbe4f2;
+    background:rgba(8,11,16,.72);border:1px solid rgba(255,255,255,.14);
+    padding:3px 9px;border-radius:999px;
+    opacity:0;transition:opacity .18s ease;
+  }
+  figure.shot:hover button.zoom::after{opacity:1;}
+  figure.shot figcaption{padding:14px 16px 16px;font-size:14px;color:var(--text-dim);}
+  figure.shot figcaption strong{display:block;color:var(--text);font-size:15px;margin-bottom:4px;font-weight:650;}
+
+  /* ---------- 启动方式 ---------- */
+  .tabs{display:flex;gap:8px;margin-bottom:0;flex-wrap:wrap;}
+  .tab{
+    appearance:none;cursor:pointer;
+    background:var(--bg-soft);color:var(--text-dim);
+    border:1px solid var(--line);border-bottom:none;
+    border-radius:10px 10px 0 0;
+    padding:10px 18px;font-size:14.5px;font-family:inherit;
+    transition:color .15s ease,background .15s ease;
+  }
+  .tab[aria-selected="true"]{background:var(--bg-card);color:var(--accent);font-weight:650;}
+  .tab:hover{color:var(--text);}
+  .panel{
+    background:var(--bg-card);border:1px solid var(--line);
+    border-radius:0 var(--radius) var(--radius) var(--radius);
+    padding:22px;
+  }
+  .panel[hidden]{display:none;}
+  .panel ol,.panel ul{margin:0 0 18px;padding-left:22px;color:var(--text-dim);font-size:14.5px;}
+  .panel li{margin-bottom:8px;}
+  .panel li strong{color:var(--text);font-weight:600;}
+  pre{
+    margin:0 0 16px;padding:15px 16px;overflow-x:auto;
+    background:#0a0e15;border:1px solid var(--line-soft);border-radius:10px;
+    font-size:13.5px;line-height:1.85;color:#cfe0f5;
+    -webkit-overflow-scrolling:touch;
+  }
+  pre:last-child{margin-bottom:0;}
+  pre .c{color:#61748d;}
+  pre .p{color:var(--accent);}
+  .tip{
+    display:flex;gap:10px;align-items:flex-start;
+    font-size:13.8px;color:#c9d6e8;
+    background:rgba(78,161,255,.08);
+    border:1px solid rgba(78,161,255,.24);
+    border-radius:10px;padding:12px 14px;margin-top:4px;
+  }
+  .tip b{color:var(--accent2);flex:0 0 auto;}
+  .warn{
+    background:rgba(255,86,86,.07);border-color:rgba(255,86,86,.28);color:#f2cfcf;
+  }
+  .warn b{color:#ff8f8f;}
+
+  /* ---------- 技术栈 ---------- */
+  .stack{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(258px,1fr));}
+  .stack .card h3{display:flex;align-items:center;gap:9px;}
+  .stack .card h3 span.tag{
+    font-size:11.5px;font-weight:600;color:var(--text-mute);
+    border:1px solid var(--line);border-radius:6px;padding:1px 7px;
+  }
+  .kbd{
+    display:inline-block;font-size:12.5px;padding:1px 7px;border-radius:6px;
+    background:#0a0e15;border:1px solid var(--line);color:#cfe0f5;
+  }
+
+  /* ---------- 免责 ---------- */
+  .disclaimer{
+    background:linear-gradient(180deg,rgba(255,86,86,.07),rgba(255,86,86,.02));
+    border:1px solid rgba(255,86,86,.26);
+    border-radius:var(--radius);
+    padding:24px 24px 26px;
+  }
+  .disclaimer h3{color:#ff9f9f;}
+  .disclaimer p{margin:0 0 12px;color:#e2cfd3;font-size:14.8px;}
+  .disclaimer p:last-child{margin-bottom:0;}
+  .disclaimer b{color:#fff;}
+
+  /* ---------- footer ---------- */
+  footer{
+    border-top:1px solid var(--line-soft);
+    padding:34px 0 46px;
+    color:var(--text-mute);font-size:13.5px;
+  }
+  footer .row{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;}
+
+  /* ---------- lightbox ---------- */
+  .lb{
+    position:fixed;inset:0;z-index:100;
+    display:none;align-items:center;justify-content:center;
+    background:rgba(5,7,11,.94);
+    padding:24px;
+  }
+  .lb.open{display:flex;}
+  .lb img{
+    max-width:96vw;max-height:90vh;width:auto;height:auto;
+    border-radius:10px;border:1px solid #2a3446;
+    box-shadow:0 30px 80px rgba(0,0,0,.7);
+    background:#0e131c;
+  }
+  .lb .close{
+    position:absolute;top:14px;right:16px;
+    width:40px;height:40px;border-radius:50%;
+    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);
+    color:#e8edf5;font-size:20px;line-height:1;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .lb .close:hover{background:rgba(255,255,255,.16);}
+  .lb .cap{
+    position:absolute;left:0;right:0;bottom:16px;text-align:center;
+    font-size:13.5px;color:#9aa8bd;padding:0 24px;
+  }
+
+  /* ---------- 响应式 ---------- */
+  @media (max-width:720px){
+    body{font-size:15.5px;}
+    .hero{padding:52px 0 44px;}
+    section{padding:44px 0;}
+    .navbar{height:54px;}
+    .navbar nav{gap:2px;}
+    .navbar nav a{padding:6px 8px;font-size:13px;}
+    .brand span.full{display:none;}
+    .panel{padding:18px 16px;border-radius:0 var(--radius) var(--radius) var(--radius);}
+    figure.shot img{aspect-ratio:auto;max-height:none;}
+    .lb{padding:12px;}
+    .lb img{max-width:100%;max-height:82vh;}
+    .lb .cap{font-size:12.5px;bottom:10px;}
+  }
+  @media (min-width:721px) and (max-width:900px){
+    .shots{grid-template-columns:repeat(2,minmax(0,1fr));}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none!important;animation:none!important;scroll-behavior:auto!important;}
+  }
+</style>
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap navbar">
+    <div class="brand"><span class="dot"></span><span>影视图鉴</span><span class="full">· 全网影视动漫检索</span></div>
+    <nav>
+      <a href="#scale">数据规模</a>
+      <a href="#features">核心功能</a>
+      <a href="#shots">界面截图</a>
+      <a href="#stack">技术栈</a>
+      <a href="#start">快速开始</a>
+      <a href="#disclaimer">免责声明</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+  <!-- Hero -->
+  <div class="hero">
+    <div class="wrap">
+      <span class="eyebrow">六源融合 · 中文优先 · 本地只读服务</span>
+      <h1>影视图鉴<br><span class="hl">全网影视动漫检索图鉴</span></h1>
+      <p class="lede">
+        把 <strong>TMDB、IMDb、豆瓣、Bangumi、AniList、TVmaze</strong> 六个数据源的作品、人物、演职员、分集与评分，
+        融合进一个本地 SQLite 库，再用只读的 FastAPI 服务和单页前端做<strong>中文优先</strong>的秒级检索。
+      </p>
+      <div class="chips">
+        <span class="chip">作品 <b>149 万</b></span>
+        <span class="chip">人物 <b>412 万</b></span>
+        <span class="chip">演职员关系 <b>1538 万</b></span>
+        <span class="chip">分集 <b>785 万</b></span>
+        <span class="chip">中文 · 拼音 · 繁体归一</span>
+      </div>
+      <div class="notice">
+        <span class="ico">!</span>
+        <span>本库仅用于影视信息的<strong>图鉴展示</strong>（片名、评分、海报、演职员等元数据检索），不提供任何影视资源的下载、播放与存储；封面图取自各源公开 API 返回的图片元数据，仅作展示用途。</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 定位 -->
+  <section id="position">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-idx">01 / Position</span>
+        <h2><span class="bar"></span>项目定位</h2>
+        <p class="sec-sub">一个中国优先的全网影视 / 动漫检索图鉴，解决中文用户「找得准、看得全」的问题。</p>
+      </div>
+      <div class="cards">
+        <div class="card">
+          <div class="badge">A</div>
+          <h3>中文片名与评分分散</h3>
+          <p>中文片名散落在豆瓣、Bangumi，评分散落在 IMDb、豆瓣、Bangumi、AniList，<em>没有一个地方能并排看全</em>。</p>
+        </div>
+        <div class="card">
+          <div class="badge">B</div>
+          <h3>商业库英文优先</h3>
+          <p>IMDb、TMDB 的检索是英文优先的，中文用户搜「霸王别姬」「进击的巨人」<em>经常搜不准</em>。</p>
+        </div>
+        <div class="card">
+          <div class="badge">C</div>
+          <h3>组合条件难筛选</h3>
+          <p>想按「国家 + 年份 + 类型 + 多源评分 + 有海报」这类组合条件筛选，<em>网页端几乎做不到</em>。</p>
+        </div>
+      </div>
+      <div class="cards" style="margin-top:16px;">
+        <div class="card">
+          <div class="badge">1</div>
+          <h3>多源融合</h3>
+          <p>以 <em>TMDB 为主干</em>，用多源匹配引擎把 IMDb / 豆瓣 / Bangumi / AniList / TVmaze 的 ID、评分、标签、声优、制作组、关联作品回填到同一条作品记录上。</p>
+        </div>
+        <div class="card">
+          <div class="badge">2</div>
+          <h3>中文优先检索</h3>
+          <p>简体、繁体、原名、英文名、别名全部建索引，并额外支持 <em>拼音全拼与首字母</em>。</p>
+        </div>
+        <div class="card">
+          <div class="badge">3</div>
+          <h3>本地只读服务</h3>
+          <p>数据库与采集进程解耦，API 以 <span class="kbd">mode=ro</span> + <span class="kbd">query_only=1</span> 打开，<em>采集写入与在线检索可同时进行</em>。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 数据规模 -->
+  <section id="scale">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-idx">02 / Scale</span>
+        <h2><span class="bar"></span>数据规模</h2>
+        <p class="sec-sub">数据全部存于本地单文件 SQLite，<strong>不入 Git 仓库</strong>；仓库只包含代码、前端与截图。</p>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="num">149<small>万</small></div><div class="lbl">titles 作品主表</div></div>
+        <div class="stat"><div class="num">412<small>万</small></div><div class="lbl">persons 人物表</div></div>
+        <div class="stat"><div class="num">1538<small>万</small></div><div class="lbl">credits 演职员关系</div></div>
+        <div class="stat"><div class="num">785<small>万</small></div><div class="lbl">title_episodes 分集</div></div>
+        <div class="stat"><div class="num">63<small>万</small></div><div class="lbl">title_ratings 多源评分</div></div>
+        <div class="stat"><div class="num">36.4<small>GB</small></div><div class="lbl">data/ 实测合计</div></div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <caption>表 / 文件与规模（约），数据来源：项目 README</caption>
+          <thead>
+            <tr><th>表 / 文件</th><th>规模（约）</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="k"><span class="mono">titles</span></td>
+              <td>149 万</td>
+              <td>作品主表：电影 / 剧集 / 动漫动画，含中文名、简体名、原名、英文名、年份、国家、时长、集数、海报、简介、多源 ID 与多源评分。其中 3.0 万条为无海报 / 无中文名 / 无简介的空壳条目，标记 <span class="kbd">is_stub=1</span>，接口与前端默认屏蔽（<span class="kbd">include_stub=true</span> 可查看）。</td>
+            </tr>
+            <tr>
+              <td class="k"><span class="mono">persons</span></td>
+              <td>412 万</td>
+              <td>人物表：姓名、中文名、性别、头像、部门、简介、各源人物 ID。</td>
+            </tr>
+            <tr>
+              <td class="k"><span class="mono">credits</span></td>
+              <td>1538 万</td>
+              <td>演职员关系：演员 / 配音 / 导演 / 编剧 / 原著 / 制片，含角色名与排序。</td>
+            </tr>
+            <tr>
+              <td class="k"><span class="mono">title_episodes</span></td>
+              <td>785 万</td>
+              <td>分集表：季号、集号、单集名、播出日期、时长、评分、剧照、简介。</td>
+            </tr>
+            <tr>
+              <td class="k"><span class="mono">title_ratings</span></td>
+              <td>63 万</td>
+              <td>多源评分明细：来源、分数、原始分、分值刻度、评分人数、排名、来源链接。</td>
+            </tr>
+            <tr>
+              <td class="k"><span class="mono">data/media.db</span></td>
+              <td>约 5.7 GB</td>
+              <td>上述全部结构化数据的 SQLite 主库（WAL 模式）。</td>
+            </tr>
+            <tr>
+              <td class="k"><span class="mono">data/*.jsonl</span></td>
+              <td>约 21 GB</td>
+              <td>IMDb 官方数据集与豆瓣、中文别名的原始转储，用于重建与回溯。</td>
+            </tr>
+            <tr>
+              <td class="k"><span class="mono">data/</span> 合计</td>
+              <td>约 36 GB</td>
+              <td>实测 36.4 GB（含 media.db 5.7 GB + WAL 1.5 GB + 采集 jsonl），全部不入库（见 <span class="kbd">.gitignore</span>）。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 核心功能 -->
+  <section id="features">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-idx">03 / Features</span>
+        <h2><span class="bar"></span>核心功能</h2>
+        <p class="sec-sub">从中文检索到多源评分并排，从分集浏览到人物检索，全部走同一个只读 API。</p>
+      </div>
+      <div class="cards">
+        <div class="card">
+          <div class="badge">搜</div>
+          <h3>中文优先搜索</h3>
+          <p>输入中文按字切分走单字索引，<em>1–3 字即可命中</em>；输入英文 / 拼音走 trigram 与拼音列；简体 / 繁体自动归一（OpenCC <span class="kbd">t2s</span>）。</p>
+        </div>
+        <div class="card">
+          <div class="badge">拼</div>
+          <h3>拼音检索</h3>
+          <p>全拼（<span class="kbd">bawangbieji</span>）与首字母（<span class="kbd">bwbj</span>）均可命中中文片名。</p>
+        </div>
+        <div class="card">
+          <div class="badge">评</div>
+          <h3>六源评分并排</h3>
+          <p>同一条作品下同时展示 TMDB 评分、IMDb 评分与票数、豆瓣评分与人数、Bangumi 评分与排名、AniList 评分；<em>列表页可按任一源排序</em>。</p>
+        </div>
+        <div class="card">
+          <div class="badge">筛</div>
+          <h3>多维筛选</h3>
+          <p>分类（电影 / 剧集 / 动漫动画）、<span class="kbd">media_type</span>、国家地区、类型标签、年份区间、IMDb / 豆瓣 / Bangumi 最低分、数据源、是否有海报。</p>
+        </div>
+        <div class="card">
+          <div class="badge">详</div>
+          <h3>作品详情</h3>
+          <p>海报与背景图、类型、多源评分、演职员（导演 / 编剧 / 演员 / 配音，最多 40 人）、分季概览、分集列表（含单集标题、播出日期、时长、评分）。</p>
+        </div>
+        <div class="card">
+          <div class="badge">集</div>
+          <h3>分集浏览</h3>
+          <p>按季分页拉取分集，单集最多 <em>500 条</em>。</p>
+        </div>
+        <div class="card">
+          <div class="badge">人</div>
+          <h3>人物检索</h3>
+          <p>按姓名模糊检索人物，按参演作品数降序；人物详情接口返回其作品列表（按热度，最多 200 条）。</p>
+        </div>
+        <div class="card">
+          <div class="badge">榜</div>
+          <h3>评分榜</h3>
+          <p>按 IMDb / 豆瓣 / Bangumi 三个源分别取 TOP 榜。</p>
+        </div>
+        <div class="card">
+          <div class="badge">并</div>
+          <h3>只读并发</h3>
+          <p>所有接口走只读连接，后台采集脚本可同时写库（<em>WAL 模式</em>）。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 截图 -->
+  <section id="shots">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-idx">04 / Screenshots</span>
+        <h2><span class="bar"></span>界面截图</h2>
+        <p class="sec-sub">
+          截图取自当前运行实例，视口宽度 1440px，连接全量库：有效条目 <strong>146.1 万</strong>，
+          另 3.0 万无海报无中文名无简介的空壳条目已标记 <span class="kbd">is_stub</span> 并在前端默认屏蔽。
+        </p>
+      </div>
+      <div class="shots">
+        <figure class="shot">
+          <button class="zoom" type="button" data-src="screenshots/01-home.png" data-cap="首页：顶栏汇总收录规模与各源评分覆盖，左侧为筛选面板，主体为海报墙">
+            <img src="screenshots/01-home.png" alt="影视图鉴首页：海报墙与左侧筛选面板" loading="lazy" decoding="async">
+          </button>
+          <figcaption>
+            <strong>首页</strong>
+            顶栏汇总收录规模与各源评分覆盖，左侧为分类 / 类型 / 国家 / 年份 / 题材 / 标签 / 最低评分筛选面板，主体为海报墙。
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <button class="zoom" type="button" data-src="screenshots/02-search.png" data-cap="搜索：输入片名即时检索，命中后按热度排序并显示结果总数（示例「教父」命中 69 条）">
+            <img src="screenshots/02-search.png" alt="影视图鉴搜索页：输入片名即时检索的结果列表" loading="lazy" decoding="async">
+          </button>
+          <figcaption>
+            <strong>搜索</strong>
+            输入片名即时检索，命中后按热度排序并显示结果总数（示例「教父」命中 69 条）。
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <button class="zoom" type="button" data-src="screenshots/03-detail.png" data-cap="作品详情：抽屉形式打开，多源评分并排、题材标签、中文简介、演职员与分季概览">
+            <img src="screenshots/03-detail.png" alt="影视图鉴作品详情抽屉：多源评分与演职员信息" loading="lazy" decoding="async">
+          </button>
+          <figcaption>
+            <strong>作品详情</strong>
+            以抽屉形式打开，多源评分并排（IMDb / 豆瓣 / Bangumi / AniList）、题材标签、中文简介、演职员与分季概览。
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <button class="zoom" type="button" data-src="screenshots/04-episodes.png" data-cap="分集：剧集按季展开，逐集列出集号、单集标题、播出日期与评分">
+            <img src="screenshots/04-episodes.png" alt="影视图鉴分集列表：按季展开的集号、标题、播出日期与评分" loading="lazy" decoding="async">
+          </button>
+          <figcaption>
+            <strong>分集</strong>
+            剧集按季展开，逐集列出集号、单集标题、播出日期与评分。
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- 技术栈 -->
+  <section id="stack">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-idx">05 / Stack</span>
+        <h2><span class="bar"></span>技术栈</h2>
+        <p class="sec-sub">采集 → 融合 → 单文件 SQLite（三层索引）→ 只读 FastAPI → 单文件前端，全链路本地可跑。</p>
+      </div>
+
+      <div class="stack">
+        <div class="card">
+          <h3>服务层 <span class="tag">FastAPI</span></h3>
+          <p><em>FastAPI + uvicorn</em>，全部接口只读。连接串为 <span class="kbd">file:{DB_PATH}?mode=ro</span>，并设置 <span class="kbd">PRAGMA query_only=1</span>，保证在线检索不会误写库；CORS 全开，便于本地二次开发。默认监听 <span class="kbd">127.0.0.1:8778</span>。</p>
+        </div>
+        <div class="card">
+          <h3>存储层 <span class="tag">SQLite WAL</span></h3>
+          <p>单文件 SQLite，<span class="kbd">journal_mode=WAL</span>。采集脚本以 <span class="kbd">BEGIN IMMEDIATE</span> 分批提交，避免长事务阻塞；检索侧走只读连接，可与采集并行。</p>
+        </div>
+        <div class="card">
+          <h3>检索层 · 三层索引 <span class="tag">FTS5</span></h3>
+          <p>
+            <strong>①</strong> <span class="kbd">titles_fts_zh</span>：FTS5 <span class="kbd">unicode61</span> 分词，写入时把中文标题按字拆开，支持 1–3 个汉字快速检索；<br>
+            <strong>②</strong> <span class="kbd">titles_fts</span>：FTS5 <span class="kbd">trigram</span> 分词，覆盖标题、简体名、原名、别名与拼音列，支持 ≥3 字符的中英文子串匹配；<br>
+            <strong>③</strong> <span class="kbd">title_py</span> / <span class="kbd">title_py1</span>：<span class="kbd">pypinyin</span> 生成全拼与首字母列并建索引。
+          </p>
+        </div>
+        <div class="card">
+          <h3>中文归一 <span class="tag">OpenCC t2s</span></h3>
+          <p>OpenCC <span class="kbd">t2s</span> 把繁体标题转简体存为 <span class="kbd">title_zh_s</span>，检索词也同步转换；CJK 正则先抽取汉字再决定走哪条索引。</p>
+        </div>
+        <div class="card">
+          <h3>相关性排序 <span class="tag">分级 + 排序键</span></h3>
+          <p>命中检索词时先按匹配质量分级（完全相等 → 前缀匹配 → 包含匹配 → 其他），再叠加用户选择的排序键（热度 / IMDb / 豆瓣 / Bangumi / 票数 / 年份 / TMDB 评分），避免「精确命中的片子排在热门大片后面」。</p>
+        </div>
+        <div class="card">
+          <h3>前端 <span class="tag">无构建</span></h3>
+          <p><span class="kbd">web/index2.html</span> 为单文件实现（暗色海报墙 + 左侧筛选栏 + 排序标签 + 分页），无打包构建，改完刷新即可生效。</p>
+        </div>
+        <div class="card">
+          <h3>运行时依赖 <span class="tag">Python 3.12</span></h3>
+          <p><span class="kbd">fastapi</span> / <span class="kbd">uvicorn</span> / <span class="kbd">starlette</span> / <span class="kbd">pydantic</span> 提供服务运行时；<span class="kbd">opencc-python-reimplemented</span> 做繁简归一；<span class="kbd">pypinyin</span> 生成拼音列；<span class="kbd">requests</span> / <span class="kbd">urllib3</span> / <span class="kbd">certifi</span> 仅采集脚本需要。</p>
+        </div>
+        <div class="card">
+          <h3>多源采集 <span class="tag">六源</span></h3>
+          <p>TMDB（官方 v3 API，zh-CN 优先）、IMDb（官方公开数据集流式解析）、豆瓣（rexxar 移动端 API 两阶段）、Bangumi（全量动画列表 + 详情）、AniList（GraphQL 游标分页）、TVmaze（list → detail）。融合由 <span class="kbd">fusion.py</span> 与 <span class="kbd">match_sources.py</span> 负责。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 快速开始 -->
+  <section id="start">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-idx">06 / Quick Start</span>
+        <h2><span class="bar"></span>启动方式</h2>
+        <p class="sec-sub">仓库不包含数据库（<span class="kbd">data/</span> 已被 <span class="kbd">.gitignore</span> 排除），需自行采集或放入已有 <span class="kbd">media.db</span>。</p>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" id="tab-local" aria-controls="panel-local" aria-selected="true" type="button">本地运行</button>
+        <button class="tab" role="tab" id="tab-docker" aria-controls="panel-docker" aria-selected="false" type="button">Docker 部署</button>
+      </div>
+
+      <div class="panel" id="panel-local" role="tabpanel" aria-labelledby="tab-local">
+        <ol>
+          <li><strong>环境</strong>：Windows 10 / 11，Python 3.12（脚本按 Windows 与 Anaconda 环境编写）。</li>
+          <li><strong>安装依赖</strong>：<span class="kbd">requirements.txt</span> 已按实测版本锁定，分「运行时」与「采集」两段。</li>
+          <li><strong>准备数据</strong>：自行采集（复制 <span class="kbd">config.example.py</span> 为 <span class="kbd">config.py</span> 并填 TMDB Key，或设环境变量 <span class="kbd">TMDB_API_KEY</span>），或把自己的 <span class="kbd">media.db</span> 放入 <span class="kbd">data/</span>。</li>
+          <li><strong>构建索引</strong>：先建拼音列，再建中文字索引与 trigram 索引。</li>
+          <li><strong>启动服务</strong>：主入口 <span class="kbd">src/start_api2.py</span>，浏览器访问 <span class="kbd">http://127.0.0.1:8778</span>。</li>
+        </ol>
+<pre><span class="c"># 1. 依赖</span>
+python -m pip install -r requirements.txt
+
+<span class="c"># 2. 构建索引（在 src 目录下依次执行）</span>
+cd src
+python build_pinyin.py
+python build_fts_zh.py
+python build_fts_trigram.py
+
+<span class="c"># 3. 启动主服务（端口 8778，日志写 logs/api2.log）</span>
+cd ..
+python src\start_api2.py
+
+<span class="c"># 4. 验证</span>
+curl "http://127.0.0.1:8778/api/stats"
+curl "http://127.0.0.1:8778/api/filters"</pre>
+        <p class="tip"><b>提示</b><span>前台启动便于看报错：<span class="kbd">cd src</span> 后执行 <span class="kbd">python api2.py</span>。根目录 <span class="kbd">启动影视图鉴.bat</span> 是早期 v1 服务（端口 8777），功能少于 <span class="kbd">api2.py</span>。</span></p>
+      </div>
+
+      <div class="panel" id="panel-docker" role="tabpanel" aria-labelledby="tab-docker" hidden>
+        <ol>
+          <li><strong>镜像只打包代码与依赖</strong>，数据库不入镜像（media.db 约 5.7 GB，连 WAL 约 7.2 GB），运行时以卷挂载。</li>
+          <li><strong>端口</strong>：<span class="kbd">8778:8778</span>；健康检查走 <span class="kbd">/api/stats</span>（项目未提供 <span class="kbd">/api/health</span>）。</li>
+          <li><strong>数据挂载</strong>：数据库放 named volume <span class="kbd">tv-atlas-data:/app/data</span>，日志 <span class="kbd">./logs:/app/logs</span>。</li>
+          <li><strong>配置分离</strong>：构建时由 <span class="kbd">config.example.py</span> 生成容器内配置，密钥通过环境变量注入。</li>
+        </ol>
+<pre><span class="c"># 首次构建并后台启动</span>
+docker compose up -d --build
+
+<span class="c"># 首次导入数据库（named volume 内）</span>
+docker cp data/media.db tv-atlas-api:/app/data/media.db
+docker compose restart
+
+<span class="c"># 查看日志 / 停止</span>
+docker compose logs -f
+docker compose down</pre>
+        <p class="tip warn"><b>注意</b><span>数据库<strong>不可</strong>用 <span class="kbd">./data</span> 绑定挂载：SQLite WAL 依赖共享内存与 mmap，经 Docker Desktop 文件共享层（Windows / macOS bind mount）访问会报 <span class="kbd">sqlite3.OperationalError: disk I/O error</span>，实测不可用，named volume 正常。</span></p>
+        <p class="tip" style="margin-top:12px;"><b>补充</b><span>若 <span class="kbd">docker.io</span> 网络不通，可先 <span class="kbd">docker pull docker.m.daocloud.io/library/python:3.12-slim</span> 再 <span class="kbd">docker tag</span> 为 <span class="kbd">python:3.12-slim</span>；项目目录为中文名，<span class="kbd">docker-compose.yml</span> 顶层已显式声明 <span class="kbd">name: tv-atlas</span>，避免 Compose 推导项目名为空。</span></p>
+      </div>
+
+      <h3 style="margin-top:34px;">接口速览</h3>
+      <div class="table-wrap">
+        <table>
+          <caption>服务默认监听 http://127.0.0.1:8778，下列路径均以该地址为前缀</caption>
+          <thead><tr><th>路径</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td class="k"><span class="mono">/</span></td><td>返回前端页面，优先 <span class="kbd">web/index2.html</span>，不存在时回落 <span class="kbd">web/index.html</span>。</td></tr>
+            <tr><td class="k"><span class="mono">/api/stats</span></td><td>汇总统计：作品总数、电影数、剧集数、动漫数、有海报数、中文标题数、各源已评分数量、年份区间，以及人物数、演职员关系数。</td></tr>
+            <tr><td class="k"><span class="mono">/api/filters</span></td><td>筛选器数据：类型标签（含作品计数）、国家地区（按数量取前 80）、年份最小 / 最大、分类及计数。</td></tr>
+            <tr><td class="k"><span class="mono">/api/titles</span></td><td>作品检索与列表，支持关键词、分类、国家、类型标签、年份区间、多源最低分、是否有海报、排序与分页（<span class="kbd">size</span> 上限 100）。</td></tr>
+            <tr><td class="k"><span class="mono">/api/tags</span></td><td>高频标签聚合（默认 30 条），按出现作品数降序，结果缓存 10 分钟。</td></tr>
+            <tr><td class="k"><span class="mono">/api/title/{tid}</span></td><td>作品详情：基础字段 + 类型 + 多源评分 + 演职员（最多 40 人）+ 分季概览 + 分集统计 + 首季分集（最多 200 条）。</td></tr>
+            <tr><td class="k"><span class="mono">/api/title/{tid}/episodes</span></td><td>按指定季分页拉取分集（<span class="kbd">season</span> 必填，<span class="kbd">limit</span> 默认 300、上限 500）。</td></tr>
+            <tr><td class="k"><span class="mono">/api/persons</span></td><td>按姓名模糊检索人物，按参演作品数降序（<span class="kbd">limit</span> 默认 20、上限 50）。</td></tr>
+            <tr><td class="k"><span class="mono">/api/person/{pid}</span></td><td>人物详情 + 作品列表（按热度，最多 200 条）。</td></tr>
+            <tr><td class="k"><span class="mono">/api/ratings/top</span></td><td>分源评分榜：IMDb 榜要求票数 ≥ 1000，Bangumi 榜只取有排名的条目。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 已知限制 -->
+  <section id="limits">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-idx">07 / Limits</span>
+        <h2><span class="bar"></span>已知限制</h2>
+        <p class="sec-sub">以下为项目当前的真实边界，路线图仍在推进中。</p>
+      </div>
+      <div class="cards">
+        <div class="card">
+          <h3>人物页尚未接入前端</h3>
+          <p><span class="kbd">/api/person/{pid}</span> 与 <span class="kbd">/api/persons</span> 已可使用，但前端只有作品列表页与详情页，点击演职员暂不跳转人物页。</p>
+        </div>
+        <div class="card">
+          <h3>同名人物记录未合并</h3>
+          <p>多源导入会产生同名 <span class="kbd">persons</span> 记录，详情页头像通过同名兜底补齐，个别演员的头像或作品归属可能不精确。</p>
+        </div>
+        <div class="card">
+          <h3>豆瓣单源条目数据稀疏</h3>
+          <p>仅由豆瓣匹配入库的条目缺少海报、时长、分集，详情页相应区块为空。</p>
+        </div>
+        <div class="card">
+          <h3>拼音检索仍需完善</h3>
+          <p>拼音列只对中文标题生成，纯字母输入在部分场景会退化到模糊匹配；多音字按 <span class="kbd">pypinyin</span> 默认读音处理。</p>
+        </div>
+        <div class="card">
+          <h3>数据量受机器限制</h3>
+          <p>完整库约 27 GB，SQLite 单文件在数百 GB 级会触及维护瓶颈；当前规模下检索仍在秒级以内。</p>
+        </div>
+        <div class="card">
+          <h3>仅 Windows 脚本</h3>
+          <p>启动脚本与 <span class="kbd">.bat</span> 按 Windows 编写，Linux / macOS 需手动执行 Python 入口。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 免责声明 -->
+  <section id="disclaimer">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-idx">08 / Disclaimer</span>
+        <h2><span class="bar"></span>免责声明</h2>
+      </div>
+      <div class="disclaimer">
+        <h3>仅图鉴展示，不提供影视资源</h3>
+        <p><b>本项目不提供任何影视资源的下载、播放与存储。</b>系统只做影视信息的图鉴展示，即片名、评分、海报、演职员等公开发布的元数据检索，不托管、不分发、不转码也不链接任何视频文件。</p>
+        <p><b>图片来源：</b>所有封面图与背景图均取自各数据源公开 API 返回的图片元数据，仅作展示用途，版权归原平台所有。</p>
+        <p><b>数据版权：</b>数据版权归 TMDB、IMDb、豆瓣、Bangumi、AniList、TVmaze 各平台所有。使用时请遵守各数据源的服务条款，<b>不要用于商业分发或大规模再发布</b>。</p>
+        <p><b>用途限定：</b>本项目仅用于<b>本地学习与研究</b>，运行于本地回环地址，不对外提供公共服务。</p>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap row">
+    <span>影视图鉴 · 全网影视动漫检索图鉴 · 本地只读服务 127.0.0.1:8778</span>
+    <span>六源融合：TMDB / IMDb / 豆瓣 / Bangumi / AniList / TVmaze</span>
+  </div>
+</footer>
+
+<!-- Lightbox -->
+<div class="lb" id="lightbox" role="dialog" aria-modal="true" aria-label="截图放大预览">
+  <button class="close" id="lbClose" type="button" aria-label="关闭">×</button>
+  <img id="lbImg" src="" alt="">
+  <div class="cap" id="lbCap"></div>
+</div>
+
+<script>
+(function(){
+  var lb = document.getElementById('lightbox');
+  var lbImg = document.getElementById('lbImg');
+  var lbCap = document.getElementById('lbCap');
+  var closeBtn = document.getElementById('lbClose');
+  var lastFocus = null;
+
+  function open(src, cap, alt){
+    lastFocus = document.activeElement;
+    lbImg.src = src;
+    lbImg.alt = alt || '';
+    lbCap.textContent = cap || '';
+    lb.classList.add('open');
+    document.body.style.overflow = 'hidden';
+    closeBtn.focus();
+  }
+  function close(){
+    lb.classList.remove('open');
+    lbImg.src = '';
+    document.body.style.overflow = '';
+    if (lastFocus && lastFocus.focus) { lastFocus.focus(); }
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('button.zoom'), function(btn){
+    btn.addEventListener('click', function(){
+      var img = btn.querySelector('img');
+      open(btn.getAttribute('data-src'), btn.getAttribute('data-cap'), img ? img.alt : '');
+    });
+  });
+
+  closeBtn.addEventListener('click', close);
+  lb.addEventListener('click', function(e){
+    if (e.target === lb || e.target === lbImg) { close(); }
+  });
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && lb.classList.contains('open')) { close(); }
+  });
+
+  // Tabs
+  var tabs = [].slice.call(document.querySelectorAll('.tab'));
+  tabs.forEach(function(tab){
+    tab.addEventListener('click', function(){
+      tabs.forEach(function(t){
+        var sel = (t === tab);
+        t.setAttribute('aria-selected', sel ? 'true' : 'false');
+        var p = document.getElementById(t.getAttribute('aria-controls'));
+        if (p) { p.hidden = !sel; }
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>
