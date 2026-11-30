@@ -303,13 +303,17 @@ curl "http://127.0.0.1:8778/api/filters"
 
 ```bash
 docker compose up -d --build      # 首次构建并后台启动
+docker cp data/media.db tv-atlas-api:/app/data/media.db   # 首次导入数据库
+docker compose restart            # 导入后重启使连接生效
 docker compose logs -f            # 查看日志
 docker compose down               # 停止
 ```
 
 - 端口：`8778:8778`；健康检查走 `/api/stats`（项目未提供 `/api/health`）；
-- 数据挂载：`./data:/app/data`、`./logs:/app/logs`；
+- 数据挂载：数据库放 **named volume** `tv-atlas-data:/app/data`，日志 `./logs:/app/logs`；
+- **⚠️ 数据库不可用 `./data` 绑定挂载**：SQLite WAL 依赖共享内存与 mmap，经 Docker Desktop 的文件共享层（Windows/macOS bind mount）访问会报 `sqlite3.OperationalError: disk I/O error`，实测不可用，named volume 正常；
 - 配置分离：`.dockerignore` 排除 `src/config.py`，构建时由 `config.example.py` 生成容器内配置，密钥通过环境变量注入（如 `TMDB_API_KEY=xxx docker compose up -d`）；
+- 基础镜像拉取：若 `docker.io` 网络不通，可先 `docker pull docker.m.daocloud.io/library/python:3.12-slim` 再 `docker tag` 为 `python:3.12-slim`；
 - 项目目录为中文名，`docker-compose.yml` 顶层显式声明 `name: tv-atlas`，避免 Compose 推导项目名为空。
 
 ### 7. 增量索引更新
