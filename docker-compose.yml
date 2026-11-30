@@ -3,8 +3,17 @@
 #   docker compose up -d --build
 #   docker compose logs -f
 #   docker compose down
-# 前提：宿主机已存在 data/media.db（约 5.7GB，连 WAL 约 7.2GB），以只读方式挂载更安全；
-#       增量维护脚本需写库，故此处按读写挂载，可用 :ro 按需收紧。
+# 前提：宿主机已存在 data/media.db（约 5.7GB，连 WAL 约 7.2GB）。
+#
+# 【重要】数据库必须放在 Docker named volume 中，不能用 ./data 绑定挂载：
+#   SQLite 的 WAL 模式依赖共享内存与 mmap，经 Windows/macOS 的 bind mount
+#   （Docker Desktop 文件共享层）访问会直接报 sqlite3.OperationalError: disk I/O error。
+#   实测 named volume 正常，bind mount 必然失败。
+#
+# 首次导入数据：
+#   docker compose up -d
+#   docker cp data/media.db tv-atlas-api:/app/data/media.db
+#   docker compose restart
 # ============================================================
 name: tv-atlas
 
@@ -23,16 +32,20 @@ services:
       # TMDB v3 key；不填则模板默认占位符（仅影响采集类脚本，不影响查询接口）
       TMDB_API_KEY: ${TMDB_API_KEY:-}
     volumes:
-      - ./data:/app/data          # 数据库目录（media.db + WAL）
-      - ./logs:/app/logs          # 运行日志
+      - tv-atlas-data:/app/data        # 数据库卷（SQLite WAL 不能在 bind mount 上工作）
+      - ./logs:/app/logs               # 运行日志（仅追加写入，bind mount 无妨）
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8778/api/stats',timeout=4).status==200 else 1)"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 25s
-    # SQLite 读取走宿主机磁盘，容器内无额外资源需求；按库大小适当放宽
+    # SQLite 读取走容器内卷，容器内无额外资源需求；按库大小适当放宽
     deploy:
       resources:
         limits:
           memory: 2G
+
+volumes:
+  tv-atlas-data:
+    name: tv-atlas-data
